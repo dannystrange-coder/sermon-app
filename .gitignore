@@ -1,0 +1,8 @@
+.env
+.venv/
+secrets/*
+!secrets/README.txt
+data/
+__pycache__/
+*.pyc
+*.log

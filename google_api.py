@@ -1,0 +1,134 @@
+"""Google sign-in (danny@3crosses.church) and the Docs, Calendar and YouTube calls the app makes.
+
+One OAuth web client (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET in .env). Danny signs in once at
+/auth/google; the refresh token is kept in secrets/google_token.json (chmod 600, gitignored).
+Redirect URI registered on the client: https://sermon.dannystrange.com/auth/callback
+"""
+import json
+import os
+import secrets as _secrets
+import time
+import urllib.parse
+from typing import Dict, List, Optional
+
+import requests
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TOKEN = os.path.join(HERE, "secrets", "google_token.json")
+SCOPES = [
+    "https://www.googleapis.com/auth/calendar",          # read prep blocks, free/busy; write Sunday events
+    "https://www.googleapis.com/auth/documents",         # read the preaching doc and manuscripts; later, write drafts
+    "https://www.googleapis.com/auth/youtube.force-ssl",  # caption downloads (preached sermon archive)
+    "openid", "email",
+]
+_state = {"value": None, "access": None, "expires": 0.0}
+
+
+def client() -> Dict[str, str]:
+    return {"id": os.environ.get("GOOGLE_CLIENT_ID", ""), "secret": os.environ.get("GOOGLE_CLIENT_SECRET", ""),
+            "redirect": os.environ.get("GOOGLE_REDIRECT", "https://sermon.dannystrange.com/auth/callback")}
+
+
+def configured() -> bool:
+    c = client()
+    return bool(c["id"] and c["secret"])
+
+
+def connected() -> bool:
+    return os.path.exists(TOKEN)
+
+
+def account() -> Optional[str]:
+    try:
+        with open(TOKEN) as f:
+            return json.load(f).get("email")
+    except Exception:
+        return None
+
+
+def auth_url() -> str:
+    c = client()
+    _state["value"] = _secrets.token_urlsafe(24)
+    q = {"client_id": c["id"], "redirect_uri": c["redirect"], "response_type": "code", "scope": " ".join(SCOPES),
+         "access_type": "offline", "prompt": "consent", "state": _state["value"],
+         "login_hint": os.environ.get("GOOGLE_ACCOUNT", "danny@3crosses.church")}
+    return "https://accounts.google.com/o/oauth2/v2/auth?" + urllib.parse.urlencode(q)
+
+
+def finish(code: str, state: str) -> str:
+    if not state or state != _state["value"]:
+        raise ValueError("Sign-in expired. Start again.")
+    c = client()
+    r = requests.post("https://oauth2.googleapis.com/token", timeout=20, data={
+        "code": code, "client_id": c["id"], "client_secret": c["secret"], "redirect_uri": c["redirect"],
+        "grant_type": "authorization_code"})
+    r.raise_for_status()
+    tok = r.json()
+    if not tok.get("refresh_token"):
+        raise ValueError("Google sent no refresh token. Remove the app's access at myaccount.google.com and sign in again.")
+    email = None
+    try:
+        info = requests.get("https://openidconnect.googleapis.com/v1/userinfo", timeout=20,
+                            headers={"Authorization": "Bearer " + tok["access_token"]}).json()
+        email = info.get("email")
+    except Exception:
+        pass
+    os.makedirs(os.path.dirname(TOKEN), exist_ok=True)
+    with open(TOKEN, "w") as f:
+        json.dump({"refresh_token": tok["refresh_token"], "email": email, "scopes": tok.get("scope")}, f)
+    os.chmod(TOKEN, 0o600)
+    _state.update(access=tok["access_token"], expires=time.time() + int(tok.get("expires_in", 3600)) - 60)
+    return email or ""
+
+
+def _access() -> str:
+    if _state["access"] and time.time() < _state["expires"]:
+        return _state["access"]
+    with open(TOKEN) as f:
+        rt = json.load(f)["refresh_token"]
+    c = client()
+    r = requests.post("https://oauth2.googleapis.com/token", timeout=20, data={
+        "refresh_token": rt, "client_id": c["id"], "client_secret": c["secret"], "grant_type": "refresh_token"})
+    r.raise_for_status()
+    tok = r.json()
+    _state.update(access=tok["access_token"], expires=time.time() + int(tok.get("expires_in", 3600)) - 60)
+    return _state["access"]
+
+
+def get(url: str, params: Optional[Dict] = None) -> Dict:
+    r = requests.get(url, params=params, timeout=30, headers={"Authorization": "Bearer " + _access()})
+    r.raise_for_status()
+    return r.json()
+
+
+def post(url: str, body: Dict) -> Dict:
+    r = requests.post(url, json=body, timeout=30, headers={"Authorization": "Bearer " + _access()})
+    r.raise_for_status()
+    return r.json()
+
+
+# ---- Docs ----
+def document(doc_id: str) -> Dict:
+    return get("https://docs.googleapis.com/v1/documents/" + doc_id)
+
+
+# ---- Calendar ----
+CAL = "https://www.googleapis.com/calendar/v3"
+
+
+def events(calendar_id: str, start: str, end: str) -> List[Dict]:
+    out, page = [], None
+    while True:
+        p = {"timeMin": start, "timeMax": end, "singleEvents": "true", "orderBy": "startTime", "maxResults": 250}
+        if page:
+            p["pageToken"] = page
+        data = get(CAL + "/calendars/%s/events" % urllib.parse.quote(calendar_id), p)
+        out += data.get("items", [])
+        page = data.get("nextPageToken")
+        if not page:
+            return out
+
+
+def busy(calendar_id: str, start: str, end: str) -> List[Dict]:
+    data = post(CAL + "/freeBusy", {"timeMin": start, "timeMax": end, "items": [{"id": calendar_id}]})
+    return data.get("calendars", {}).get(calendar_id, {}).get("busy", [])

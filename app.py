@@ -1,0 +1,134 @@
+"""Sermon prep web app: FastAPI + uvicorn, bound to 127.0.0.1, behind Cloudflare Access at sermon.dannystrange.com.
+
+Endpoints
+  GET  /                the page (static/index.html)
+  GET  /api/data        Sundays, Danny's sermons with deadlines, prep runway, today's work
+  POST /api/stage       {"id": sermon id, "stage": not_started|rough|final|done|auto}
+  POST /api/refresh     re-read the preaching doc and calendars now
+  GET  /api/status      what the server is doing (no secrets)
+  GET  /auth/google     start the Google sign-in (danny@3crosses.church)
+  GET  /auth/callback   Google returns here
+  GET  /healthz         simple check
+"""
+import os
+from typing import Dict
+
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def _load_env(path: str) -> None:
+    if not os.path.exists(path):
+        return
+    with open(path) as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            os.environ.setdefault(k.strip(), os.path.expanduser(v.strip().strip('"').strip("'")))
+
+
+_load_env(os.path.join(HERE, ".env"))
+
+from fastapi import Body, FastAPI, Request  # noqa: E402
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse  # noqa: E402
+from starlette.concurrency import run_in_threadpool  # noqa: E402
+
+import access  # noqa: E402
+import data  # noqa: E402
+import google_api  # noqa: E402
+
+app = FastAPI(title="Sermon prep", docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@app.middleware("http")
+async def _require_access(request: Request, call_next):
+    ok, _why = await run_in_threadpool(access.check, request.url.path, request.headers)
+    if not ok:
+        return PlainTextResponse("Please sign in at https://sermon.dannystrange.com", status_code=403)
+    return await call_next(request)
+
+
+@app.on_event("startup")
+def _start() -> None:
+    import threading
+    threading.Thread(target=data.warmer, name="warmer", daemon=True).start()
+
+
+@app.get("/healthz")
+def healthz() -> Dict[str, str]:
+    return {"ok": "yes"}
+
+
+@app.get("/")
+def index() -> FileResponse:
+    return FileResponse(os.path.join(HERE, "static", "index.html"), headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/data")
+def api_data() -> JSONResponse:
+    out = data.build()
+    out["google"] = {"configured": google_api.configured(), "connected": google_api.connected(),
+                     "account": google_api.account(), "error": data.status.get("error")}
+    return JSONResponse(out)
+
+
+@app.post("/api/stage")
+def api_stage(body: Dict = Body(...)) -> JSONResponse:
+    data.set_stage(str(body.get("id", "")), str(body.get("stage", "")))
+    return api_data()
+
+
+@app.post("/api/refresh")
+def api_refresh() -> JSONResponse:
+    try:
+        data.refresh()
+    except Exception as e:
+        data.status["error"] = "%s: %s" % (type(e).__name__, str(e)[:300])
+    return api_data()
+
+
+@app.get("/api/status")
+def api_status() -> JSONResponse:
+    import subprocess
+    import threading
+    try:
+        commit = subprocess.run(["git", "log", "-1", "--format=%h %ci %s"], cwd=HERE, capture_output=True,
+                                text=True, timeout=5).stdout.strip()
+    except Exception as e:
+        commit = "unknown (%s)" % type(e).__name__
+    return JSONResponse({"commit": commit, "threads": sorted(t.name for t in threading.enumerate()),
+                         "data": data.status, "google_configured": google_api.configured(),
+                         "google_connected": google_api.connected(), "google_account": google_api.account(),
+                         "access_check": dict(access.stats, on=access.enabled())})
+
+
+@app.get("/auth/google")
+def auth_google():
+    if not google_api.configured():
+        return PlainTextResponse("Google client ID and secret aren't in .env yet.", status_code=400)
+    return RedirectResponse(google_api.auth_url())
+
+
+@app.get("/auth/callback")
+def auth_callback(code: str = "", state: str = "", error: str = ""):
+    if error:
+        return HTMLResponse("<p>Google sign-in was cancelled (%s). <a href='/'>Back</a></p>" % error)
+    try:
+        email = google_api.finish(code, state)
+        data.refresh()
+    except Exception as e:
+        return HTMLResponse("<p>Sign-in didn't finish: %s</p><p><a href='/auth/google'>Try again</a></p>" % e)
+    return RedirectResponse("/?connected=" + (email or "yes"))
+
+
+STATIC = {"manifest.webmanifest": "application/manifest+json", "icon.svg": "image/svg+xml",
+          "apple-touch-icon.png": "image/png", "icon-192.png": "image/png", "icon-512.png": "image/png"}
+
+
+@app.get("/{name}")
+def static_file(name: str):
+    if name not in STATIC:
+        return PlainTextResponse("Not found", status_code=404)
+    return FileResponse(os.path.join(HERE, "static", name), media_type=STATIC[name])
