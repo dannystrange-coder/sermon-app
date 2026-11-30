@@ -12,6 +12,7 @@ from typing import Dict, List, Optional
 
 import claude_api
 import google_api
+import people
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "data", "devotional.json")
@@ -64,7 +65,13 @@ def parse_plan(text: str, start_year: int) -> List[Dict]:
             last_month = mon
             labels = [x.strip() for x in (m.group(4) or "").split(",") if x.strip()]
             rest = m.group(5).strip()
-            labels += [x.strip() for x in re.findall(r"\[([^\]]+)\]", rest)]
+            preacher = ""
+            for tag in re.findall(r"\[([^\]]+)\]", rest):
+                tag = tag.strip()
+                if not preacher and (people.person(tag) or tag.lower() in ("danny", "ds")):
+                    preacher = tag
+                else:
+                    labels.append(tag)
             rest = re.sub(r"\s*\[[^\]]+\]", "", rest).strip()
             title, passage = rest, ""
             pm = re.search(r"\(([^)]*\d+:\d+[^)]*)\)\s*$", rest)
@@ -73,7 +80,7 @@ def parse_plan(text: str, start_year: int) -> List[Dict]:
             elif PASSAGE_RE.match(rest):
                 passage, title = rest, ""
             out.append({"kind": "entry", "date": "%04d-%02d-%02d" % (year, mon, int(m.group(2))), "title": title,
-                        "passage": passage, "labels": labels, "note": "", "updated": None})
+                        "passage": passage, "labels": labels, "preacher": preacher, "note": "", "updated": None})
             continue
         nxt = next((l.strip() for l in lines[i + 1:] if l.strip()), "")
         is_heading = len(line) < 70 and not line.endswith((".", "”", '"', "!", "?")) and (not out or out[-1]["kind"] != "entry" or not out[-1]["note"] or ENTRY_RE.match(nxt))
@@ -105,7 +112,9 @@ def plan_text(plan: Dict) -> str:
         if e["labels"]:
             head += " (%s)" % ", ".join(e["labels"])
         body = e["title"] + (" (%s)" % e["passage"] if e["title"] and e["passage"] else e["passage"])
-        lines.append(head + (": " + body if body else ""))
+        if e.get("preacher"):
+            body += " [%s]" % e["preacher"]
+        lines.append(head + (": " + body.strip() if body.strip() else ""))
     return "\n".join(lines)
 
 
@@ -259,3 +268,17 @@ def _mirror(name: str) -> None:
         google_api.post("https://docs.googleapis.com/v1/documents/%s:batchUpdate" % doc_id, {"requests": reqs})
     except Exception as e:  # the app copy is still saved; the doc catches up on the next save
         print("devotional mirror failed: %s" % e)
+
+
+def set_section(name: str, title: str, status: str, extra: Optional[Dict] = None) -> Dict:
+    with _lock:
+        d = _load()
+        plan = next(p for p in d["plans"] if p["name"] == name)
+        sec = plan.setdefault("sections", {}).setdefault(title, {})
+        sec.update(status=status, at=dt.datetime.now().isoformat(timespec="minutes"), **(extra or {}))
+        _save(d)
+    return plan
+
+
+def get_plan(name: str) -> Dict:
+    return next(p for p in _load()["plans"] if p["name"] == name)

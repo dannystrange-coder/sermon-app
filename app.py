@@ -10,6 +10,9 @@ Endpoints
   POST /api/devotional/note    {"name", "idx", "text"}
   POST /api/devotional/chat    {"name", "message"}  ask Claude about the series (ANTHROPIC_API_KEY)
   POST /api/devotional/clear   {"name"}  start the conversation over
+  POST /api/devotional/section {"name", "title", "status": planning|ready}
+  POST /api/devotional/draft   {"name", "title"}  draft the preaching doc block for a section (+ where it goes)
+  POST /api/devotional/publish {"name", "title", "block"}  insert it into the preaching doc
   GET  /api/status      what the server is doing (no secrets)
   GET  /auth/google     start the Google sign-in (danny@3crosses.church)
   GET  /auth/callback   Google returns here
@@ -43,6 +46,7 @@ from starlette.concurrency import run_in_threadpool  # noqa: E402
 import access  # noqa: E402
 import claude_api  # noqa: E402
 import devotional  # noqa: E402
+import publish  # noqa: E402
 import data  # noqa: E402
 import google_api  # noqa: E402
 
@@ -147,6 +151,42 @@ def api_dev_chat(body: Dict = Body(...)) -> JSONResponse:
 @app.post("/api/devotional/clear")
 def api_dev_clear(body: Dict = Body(...)) -> JSONResponse:
     devotional.clear_chat(str(body["name"]))
+    return _dev()
+
+
+@app.post("/api/devotional/section")
+def api_dev_section(body: Dict = Body(...)) -> JSONResponse:
+    st = str(body.get("status", ""))
+    if st not in ("planning", "ready"):
+        return JSONResponse({"error": "bad status"}, status_code=400)
+    devotional.set_section(str(body["name"]), str(body["title"]), st)
+    return _dev()
+
+
+@app.post("/api/devotional/draft")
+def api_dev_draft(body: Dict = Body(...)) -> JSONResponse:
+    name, title = str(body["name"]), str(body["title"])
+    try:
+        plan = devotional.get_plan(name)
+        block = publish.draft(plan, title)
+        where = publish.preview(data.DOC_ID, plan, title) if google_api.connected() else {"where": "", "removes": []}
+        devotional.set_section(name, title, "ready", {"block": block, "where": where["where"], "removes": where["removes"]})
+    except Exception as e:
+        return JSONResponse({"error": "%s: %s" % (type(e).__name__, str(e)[:300])}, status_code=500)
+    return _dev()
+
+
+@app.post("/api/devotional/publish")
+def api_dev_publish(body: Dict = Body(...)) -> JSONResponse:
+    name, title, block = str(body["name"]), str(body["title"]), str(body.get("block", ""))
+    if not google_api.connected():
+        return JSONResponse({"error": "Not signed in to Google"}, status_code=400)
+    try:
+        res = publish.publish(data.DOC_ID, devotional.get_plan(name), title, block)
+        devotional.set_section(name, title, "published", {"block": block, "where": res["where"], "removes": res["removed"]})
+        data.refresh()
+    except Exception as e:
+        return JSONResponse({"error": "%s: %s" % (type(e).__name__, str(e)[:300])}, status_code=500)
     return _dev()
 
 
