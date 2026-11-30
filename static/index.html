@@ -42,6 +42,7 @@ main{max-width:760px;margin:0 auto;padding:16px}
 .bad-text{color:var(--warn)}
 .inp{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:6px 0}
 textarea.inp{resize:vertical;line-height:1.5}
+textarea.mono{font-size:14px}
 .lnk{border:0;background:none;color:var(--accent);font:inherit;font-size:14px;padding:4px}
 .clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .msg{padding:10px 12px;border-radius:14px;margin:8px 0;font-size:15px;line-height:1.5}
@@ -259,9 +260,9 @@ function pSundays() {
 let DV = null, dvOpen = null, dvBusy = false;
 async function loadDev() { try { DV = await api("/api/devotional"); } catch (e) { DV = {plans: [], error: e.message}; } render(); }
 const plan = () => (DV && DV.plans && DV.plans[0]) || null;
-async function saveOutline() {
-  const name = ($("#dvname").value || "Mark").trim(), text = $("#dvoutline").value;
-  DV = await api("/api/devotional/outline", {name, text}); dvOpen = null; render();
+async function savePlan() {
+  const name = ($("#dvname").value || "Mark").trim(), text = $("#dvplan").value;
+  DV = await api("/api/devotional/plan", {name, text}); dvOpen = null; location.hash = "#devotional";
 }
 async function saveNote(idx) {
   const p = plan(); const text = $("#note" + idx).value;
@@ -280,46 +281,49 @@ async function clearChat() { if (confirm("Start the conversation over?")) { DV =
 const nl = t => esc(t).replace(/\n/g, "<br>");
 const niv = ref => "https://www.biblegateway.com/passage/?search=" + encodeURIComponent(ref) + "&version=NIV";
 
-function outlineForm(p) {
-  const text = p ? p.passages.map(x => x.heading ? x.title : x.ref + (x.title ? " | " + x.title : "")).join("\n") : "";
-  return '<div class="card"><h2>' + (p ? "Edit outline" : "Set up a book") + '</h2><p class="small mute">One passage per line, like: Mark 1:1–13 | The beginning. A line without a reference becomes a section heading.</p>' +
+function planForm(p) {
+  return '<div class="card"><h2>' + (p ? "Edit plan" : "Set up a book") + '</h2>' +
+    '<p class="small mute">One Sunday per line: Apr 18: His Authority (1:16–28). Labels go in parentheses after the date: May 30 (Memorial Day): 3:20–35. A line without a date starts a section. Notes stay with their passage.</p>' +
     '<input id="dvname" class="inp" value="' + esc(p ? p.name : "Mark") + '" placeholder="Book">' +
-    '<textarea id="dvoutline" class="inp" rows="12" placeholder="Mark 1:1–13 | The beginning of the gospel">' + esc(text) + '</textarea>' +
-    '<p><button class="btn" onclick="saveOutline()">Save outline</button></p></div>';
+    '<textarea id="dvplan" class="inp mono" rows="22">' + esc(p ? p.text : "") + '</textarea>' +
+    '<p><button class="btn" onclick="savePlan()">Save plan</button> <a class="lnk" href="#devotional">Cancel</a></p></div>';
 }
 
 function pDevotional() {
   if (!DV) { loadDev(); return '<p class="mute">Loading…</p>'; }
   const p = plan();
-  if (!p || location.hash === "#devotional/outline") return outlineForm(p);
-  const ps = p.passages, real = ps.filter(x => !x.heading), done = real.filter(x => x.note).length;
-  const next = ps.findIndex(x => !x.heading && !x.note);
-  let h = '<div class="series" style="margin-top:4px">' + esc(p.name) + ' <span class="mute small">' + done + ' of ' + real.length + ' passages</span></div>';
-  const editor = (x, i) => '<div class="links" style="margin-bottom:8px"><a href="' + niv(x.ref) + '" target="_blank">Read ' + esc(x.ref) + ' (NIV)</a></div>' +
-    '<textarea id="note' + i + '" class="inp" rows="7" placeholder="Your thoughts">' + esc(x.note) + '</textarea>' +
-    '<p style="margin:8px 0 0"><button class="btn" onclick="saveNote(' + i + ')">Save</button>' + (dvOpen === i ? ' <button class="lnk" onclick="dvOpen=null;render()">Cancel</button>' : '') + '</p>';
+  if (!p || location.hash === "#devotional/edit") return planForm(p);
+  const items = p.items, sundays = items.filter(x => x.kind === "entry" && x.passage), done = sundays.filter(x => x.note).length;
+  const next = items.findIndex(x => x.kind === "entry" && x.passage && !x.note);
+  const ref = x => p.name + " " + x.passage;
+  let h = '<div class="row" style="margin:4px 4px 10px"><div class="grow"><span class="series" style="margin:0">' + esc(p.name) + '</span> <span class="mute small">' + done + ' of ' + sundays.length + ' passages</span></div><a class="lnk" href="#devotional/edit">Edit plan</a></div>';
+  const editor = (x, i) => '<div class="links" style="margin-bottom:8px"><a href="' + niv(ref(x)) + '" target="_blank">Read ' + esc(ref(x)) + ' (NIV)</a></div>' +
+    '<textarea id="note' + i + '" class="inp" rows="9" placeholder="Your thoughts">' + esc(x.note) + '</textarea>' +
+    '<p style="margin:8px 0 0"><button class="btn" onclick="saveNote(' + i + ')">Save</button>' + (dvOpen === i ? ' <button class="lnk" onclick="dvOpen=null;render()">Close</button>' : '') + '</p>';
   if (next >= 0 && dvOpen === null) {
-    const x = ps[next];
-    h += '<div class="card now"><div class="when">Next passage</div><div class="big">' + esc(x.ref) + '</div>' + (x.title ? '<div class="small mute" style="margin:-4px 0 8px">' + esc(x.title) + '</div>' : '') + editor(x, next) + '</div>';
+    const x = items[next];
+    h += '<div class="card now"><div class="when">Next passage · ' + fmt(x.date) + '</div><div class="big">' + esc(x.title || ref(x)) + '</div>' + (x.title ? '<div class="small mute" style="margin:-4px 0 8px">' + esc(ref(x)) + '</div>' : '') + editor(x, next) + '</div>';
   }
-  h += '<div class="card"><div class="list">';
-  ps.forEach((x, i) => {
-    if (x.heading) { h += '<div><b>' + esc(x.title) + '</b></div>'; return; }
-    if (dvOpen === i) { h += '<div><div class="row"><b class="grow">' + esc(x.ref) + '</b></div>' + editor(x, i) + '</div>'; return; }
-    h += '<div onclick="dvOpen=' + i + ';render()" style="cursor:pointer"><div class="row"><span class="grow">' + esc(x.ref) + (x.title ? ' <span class="mute">· ' + esc(x.title) + '</span>' : '') + '</span>' + (x.note ? '<span class="pill ok">✓</span>' : '') + '</div>' + (x.note ? '<div class="small mute clamp">' + esc(x.note) + '</div>' : '') + '</div>';
+  let open = false;
+  items.forEach((x, i) => {
+    if (x.kind === "heading") { if (open) h += '</div></div>'; h += '<div class="series">' + esc(x.title) + '</div><div class="card"><div class="list">'; open = true; return; }
+    if (!open) { h += '<div class="card"><div class="list">'; open = true; }
+    const lab = x.labels.length ? ' <span class="pill">' + esc(x.labels.join(" · ")) + '</span>' : '';
+    const main = x.title ? esc(x.title) + (x.passage ? ' <span class="mute">' + esc(x.passage) + '</span>' : '') : (x.passage ? esc(ref(x)) : '<span class="mute">No sermon set</span>');
+    if (dvOpen === i) { h += '<div><div class="small mute">' + fmt(x.date) + lab + '</div><div style="margin:2px 0 8px"><b>' + main + '</b></div>' + editor(x, i) + '</div>'; return; }
+    h += '<div onclick="dvOpen=' + i + ';render()" style="cursor:pointer' + (x.passage ? '' : ';opacity:.6') + '"><div class="row"><span class="small mute grow">' + fmt(x.date) + lab + '</span>' + (x.note ? '<span class="pill ok">✓</span>' : '') + '</div><div>' + main + '</div>' + (x.note ? '<div class="small mute clamp">' + esc(x.note) + '</div>' : '') + '</div>';
   });
-  h += '</div></div>';
+  if (open) h += '</div></div>';
   h += '<div class="card"><div class="row"><h2 class="grow">Plan the series</h2>' + ((p.chat || []).length ? '<button class="lnk" onclick="clearChat()">Start over</button>' : '') + '</div>';
   if (!DV.claude) h += '<p class="small mute">Needs the Claude API key on the Mac mini.</p>';
   else {
     h += '<div id="dvthread">';
     (p.chat || []).forEach(m => h += '<div class="msg ' + m.role + '">' + nl(m.text) + '</div>');
     if (dvBusy) h += '<div class="msg assistant mute">Thinking…</div>';
-    if (!(p.chat || []).length && !dvBusy) h += '<p class="small mute">Talk through where the miniseries break, titles and dates. Ask for doc lines when you’re ready.</p>';
+    if (!(p.chat || []).length && !dvBusy) h += '<p class="small mute">Talk through the plan: where the miniseries break, titles, dates. Ask for preaching doc lines when you’re ready.</p>';
     h += '</div><textarea id="dvmsg" class="inp" rows="3" placeholder="Message"' + (dvBusy ? ' disabled' : '') + '></textarea><p style="margin:8px 0 0"><button class="btn" onclick="sendChat()"' + (dvBusy ? ' disabled' : '') + '>Send</button></p>';
   }
-  h += '</div><p class="small"><a href="#devotional/outline">Edit outline</a></p>';
-  return h;
+  return h + '</div>';
 }
 
 const PAGES = {today: ["This week", pToday], devotional: ["Devotional", pDevotional], runway: ["Prep runway", pRunway], mine: ["My sermons", pMine], sundays: ["Sundays", pSundays]};

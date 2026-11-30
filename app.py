@@ -6,7 +6,7 @@ Endpoints
   POST /api/refresh     re-read the preaching doc and calendars now
   POST /api/add_block   {"date": "YYYY-MM-DD"}: add a 6-hour Sermon Prep block that day, then re-read
   GET  /api/devotional  books with passage outlines, notes and the series-planning conversation
-  POST /api/devotional/outline {"name", "text"}   set or replace a book's outline (keeps notes)
+  POST /api/devotional/plan    {"name", "text"}   set or replace a book's dated plan (keeps notes)
   POST /api/devotional/note    {"name", "idx", "text"}
   POST /api/devotional/chat    {"name", "message"}  ask Claude about the series (ANTHROPIC_API_KEY)
   POST /api/devotional/clear   {"name"}  start the conversation over
@@ -61,6 +61,10 @@ async def _require_access(request: Request, call_next):
 def _start() -> None:
     import threading
     threading.Thread(target=data.warmer, name="warmer", daemon=True).start()
+    try:
+        devotional.seed()
+    except Exception as e:
+        print("devotional seed failed: %s" % e)
 
 
 @app.get("/healthz")
@@ -113,12 +117,12 @@ def api_devotional() -> JSONResponse:
     return _dev()
 
 
-@app.post("/api/devotional/outline")
-def api_dev_outline(body: Dict = Body(...)) -> JSONResponse:
+@app.post("/api/devotional/plan")
+def api_dev_plan(body: Dict = Body(...)) -> JSONResponse:
     name = str(body.get("name", "")).strip()
     if not name:
         return JSONResponse({"error": "Name the book"}, status_code=400)
-    devotional.set_outline(name, str(body.get("text", "")))
+    devotional.set_plan(name, str(body.get("text", "")))
     return _dev()
 
 
