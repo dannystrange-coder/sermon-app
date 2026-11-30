@@ -140,7 +140,7 @@ def build() -> Dict:
     prog = progress()
     dl = plan.deadlines(doc, prog, n.date())
     tl = plan.tasks(dl, n)
-    sched = plan.schedule(tl, c.get("blocks", []), n)
+    sched = plan.plan_schedule(tl, c.get("blocks", []), n)
     short = [s for s in sched["status"] if not s["ok"]]
     sugg = plan.suggest_days(short, c.get("busy", []), c.get("blocks", []), n)
     for s in sched["status"]:

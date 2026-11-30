@@ -99,7 +99,7 @@ def tasks(dl: List[Dict], now: dt.datetime) -> List[Dict]:
     out = []
     by_series: Dict[str, List[Dict]] = {}
     for s in dl:
-        if s["stage"] == "not_started":
+        if s["stage"] == "not_started" and not s.get("special"):
             by_series.setdefault(s["series"], []).append(s)
     for name, ss in by_series.items():
         n = len(ss)
@@ -118,7 +118,8 @@ def tasks(dl: List[Dict], now: dt.datetime) -> List[Dict]:
         if s["stage"] in ("not_started", "rough"):
             out.append({"kind": "final", "key": "final:" + s["id"], "sermon": s["id"],
                         "label": "Final draft: " + s["title"], "hours": FINAL_HOURS, "start": max(start, now - dt.timedelta(hours=12)),
-                        "due": due, "hard_due": due, "after": ("rough:" + s["series"]) if s["stage"] == "not_started" else None})
+                        "due": due, "hard_due": due,
+                        "after": ("rough:" + s["series"]) if s["stage"] == "not_started" and not s.get("special") else None})
         if s["stage"] in ("not_started", "rough", "final"):
             out.append({"kind": "graphics", "key": "graphics:" + s["id"], "sermon": s["id"],
                         "label": "Graphics and publish: " + s["title"], "hours": GRAPHICS_HOURS,
@@ -128,8 +129,67 @@ def tasks(dl: List[Dict], now: dt.datetime) -> List[Dict]:
     return out
 
 
-def schedule(task_list: List[Dict], blocks: List[Dict], now: dt.datetime) -> Dict:
-    """Earliest-deadline-first: each prep block goes to one task. Returns assignments and shortfalls."""
+def _usable(blocks: List[Dict], now: dt.datetime) -> List[Dict]:
+    out = []
+    for b in sorted(blocks, key=lambda x: x["start"]):
+        bs, be = dt.datetime.fromisoformat(b["start"]), dt.datetime.fromisoformat(b["end"])
+        if be >= now and (be - bs).total_seconds() / 3600 >= MIN_BLOCK_HOURS:
+            out.append(b)
+    return out
+
+
+def _hours(b: Dict) -> float:
+    return (dt.datetime.fromisoformat(b["end"]) - dt.datetime.fromisoformat(b["start"])).total_seconds() / 3600
+
+
+def _score(res: Dict) -> tuple:
+    short = sum(s["short_hours"] for s in res["status"])
+    late = sum(1 for s in res["status"] if not s["ok"])
+    return (round(short, 1), late)
+
+
+def plan_schedule(task_list: List[Dict], blocks: List[Dict], now: dt.datetime) -> Dict:
+    """Danny batches a series' rough drafts into one week or consecutive prep days. For each rough-draft
+    batch (earliest due first), try the 7-day windows before it's due, latest first, and reserve the blocks
+    in the first window that covers it without making any other deadline worse. Falls back to plain
+    earliest-deadline-first when no window works."""
+    usable = _usable(blocks, now)
+    reserved: Dict[str, str] = {}
+    best = schedule(task_list, blocks, now, reserved)
+    for t in sorted([t for t in task_list if t["kind"] == "rough"], key=lambda x: x["due"]):
+        need = t["hours"] * 0.9
+        cand = [b for b in usable if b["start"] not in reserved and dt.datetime.fromisoformat(b["end"]) <= t["due"]]
+        if not cand:
+            continue
+        last = dt.datetime.fromisoformat(cand[-1]["start"]).date()
+        first = max(now.date(), dt.datetime.fromisoformat(cand[0]["start"]).date())
+        day = last - dt.timedelta(days=6)
+        choice = None
+        while day >= first - dt.timedelta(days=6):
+            win = [b for b in cand if day <= dt.datetime.fromisoformat(b["start"]).date() <= day + dt.timedelta(days=6)]
+            pick, got = [], 0.0
+            for b in reversed(win):
+                if got >= need:
+                    break
+                pick.append(b)
+                got += _hours(b)
+            if got >= need:
+                trial = dict(reserved, **{b["start"]: t["key"] for b in pick})
+                res = schedule(task_list, blocks, now, trial)
+                if _score(res) <= _score(best):
+                    choice, best = trial, res
+                    break
+            day -= dt.timedelta(days=1)
+        if choice:
+            reserved = choice
+    return best
+
+
+def schedule(task_list: List[Dict], blocks: List[Dict], now: dt.datetime, reserved: Optional[Dict[str, str]] = None) -> Dict:
+    """Earliest-deadline-first: each prep block goes to one task. Blocks in `reserved` go to the rough-draft
+    batch they're held for; a batch with reserved blocks takes no others. Returns assignments and shortfalls."""
+    reserved = reserved or {}
+    held = set(reserved.values())
     rem = {t["key"]: t["hours"] for t in task_list}
     done_at: Dict[str, dt.datetime] = {}
     by_key = {t["key"]: t for t in task_list}
@@ -140,7 +200,12 @@ def schedule(task_list: List[Dict], blocks: List[Dict], now: dt.datetime) -> Dic
         if be < now or hrs < MIN_BLOCK_HOURS:
             continue
         ok = []
+        mine = reserved.get(b["start"])
         for t in task_list:
+            if mine and rem.get(mine, 0) > 0.01 and t["key"] != mine:
+                continue
+            if t["key"] in held and t["key"] != mine:
+                continue
             if rem[t["key"]] <= 0.01 or be <= t["start"]:
                 continue
             if t["after"] and t["after"] in rem and (rem[t["after"]] > 0.01 or done_at.get(t["after"], bs) > bs):
