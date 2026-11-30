@@ -23,7 +23,7 @@ ROUGH_PER_DAY_NEXT = 1.0    # each extra day adds about one (2 days 3-4, 3 days 
 DAY_HOURS = 6.0
 FULL_BLOCK = 5.5            # a block this long or longer is a drafting day; shorter ones are buffers
 MIN_BLOCK_HOURS = 2.5       # shorter than this doesn't count at all
-STAGE_LABEL = {"not_started": "Not started", "rough": "Rough draft done", "final": "Final draft done",
+STAGE_LABEL = {"not_started": "Not started", "rough": "Draft done", "final": "Final done",
                "preached": "Preached"}
 
 
@@ -107,7 +107,7 @@ def tasks(dl: List[Dict], now: dt.datetime) -> List[Dict]:
         n = len(ss)
         days = rough_days(n)
         out.append({"kind": "rough", "key": "rough:" + name, "series": name, "sermons": [x["id"] for x in ss],
-                    "label": "Rough drafts (%d sermon%s)" % (n, "" if n == 1 else "s"),
+                    "label": "Drafts (%d sermon%s)" % (n, "" if n == 1 else "s"),
                     "hours": days * DAY_HOURS, "days": days, "start": now - dt.timedelta(hours=12),
                     "due": dt.datetime.combine(d(ss[0]["rough_due"]), dt.time(17, 0)), "after": None})
     for s in dl:
@@ -302,15 +302,19 @@ def alerts(dl: List[Dict], sched: Dict, now: dt.datetime) -> List[Dict]:
     return out
 
 
-def today_view(sched: Dict, dl: List[Dict], guests: List[Dict], now: dt.datetime) -> Dict:
+def week_view(sched: Dict, dl: List[Dict], guests: List[Dict], now: dt.datetime) -> Dict:
+    """This week (Mon-Sun): prep blocks and what each is for, guest sermons to comment on.
+    Coming up: prep blocks in the two weeks after this one."""
     today = now.date()
+    mon = today - dt.timedelta(days=today.weekday())
+    sun = mon + dt.timedelta(days=6)
     by_id = {s["id"]: s for s in dl}
-    todays = [b for b in sched["blocks"] if d(b["start"]) == today]
-    upcoming = [b for b in sched["blocks"] if d(b["start"]) > today][:5]
     stat = {s["key"]: s for s in sched["status"]}
-    for b in todays + upcoming:
+    week = [b for b in sched["blocks"] if mon <= d(b["start"]) <= sun]
+    coming = [b for b in sched["blocks"] if sun < d(b["start"]) <= sun + dt.timedelta(days=14)]
+    for b in week + coming:
         st = stat.get(b.get("task") or "")
         b["sermon_list"] = [by_id[i] for i in (st["sermons"] if st else []) if i in by_id]
-    reviews = [s for s in dl if s["review"] and today <= d(s["review"]) <= today + dt.timedelta(days=9)]
-    return {"date": today.isoformat(), "blocks_today": todays, "next_blocks": upcoming,
-            "guest_comments": [g for g in guests if g["days"] <= 6], "reviews": reviews}
+    gc = [g for g in guests if d(g["comment_by"]) <= sun]
+    return {"date": today.isoformat(), "week_start": mon.isoformat(), "week_end": sun.isoformat(),
+            "blocks": week, "coming": coming, "guest_comments": gc}

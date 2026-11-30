@@ -142,3 +142,9 @@ def busy(calendar_id: str, start: str, end: str) -> List[Dict]:
         out += data.get("calendars", {}).get(calendar_id, {}).get("busy", [])
         a = b
     return out
+
+
+def create_event(calendar_id: str, summary: str, start: str, end: str) -> Dict:
+    return post(CAL + "/calendars/%s/events" % urllib.parse.quote(calendar_id),
+                {"summary": summary, "start": {"dateTime": start, "timeZone": "America/Los_Angeles"},
+                 "end": {"dateTime": end, "timeZone": "America/Los_Angeles"}})

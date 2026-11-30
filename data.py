@@ -173,6 +173,18 @@ def guest_reminders(doc: Dict, review_days, posts: Optional[List[Dict]], today: 
     return out
 
 
+PREP_HOURS = {0: (9, 15), 2: (10, 16), 3: (9, 15)}  # Danny's usual blocks: Mon 9-3, Wed 10-4, Thu 9-3
+
+
+def add_block(day: str) -> None:
+    """Add a 6-hour 'Sermon Prep' block on the Sermon Prep calendar (Danny tapped Add on Runway)."""
+    x = dt.date.fromisoformat(day)
+    h0, h1 = PREP_HOURS.get(x.weekday(), (9, 15))
+    google_api.create_event(PREP_CAL, "Sermon Prep", _rfc3339(dt.datetime.combine(x, dt.time(h0))),
+                            _rfc3339(dt.datetime.combine(x, dt.time(h1))))
+    refresh()
+
+
 def build() -> Dict:
     c = cached()
     n = now()
@@ -195,6 +207,6 @@ def build() -> Dict:
     return {"now": n.isoformat(timespec="minutes"), "source": c.get("source"), "fetched": c.get("fetched"),
             "sundays": sundays, "mine": dl, "series": plan.series_view(doc, dl, sched),
             "blocks": sched["blocks"], "alerts": plan.alerts(dl, sched, n),
-            "today": plan.today_view(sched, dl, guests, n), "guests": guests,
+            "week": plan.week_view(sched, dl, guests, n), "guests": guests,
             "slack": {"configured": slack.configured(), "error": status.get("slack_error")},
             "stages": plan.STAGE_LABEL}

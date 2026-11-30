@@ -4,6 +4,7 @@ Endpoints
   GET  /                the page (static/index.html)
   GET  /api/data        Sundays, Danny's sermons with deadlines, prep runway, today's work
   POST /api/refresh     re-read the preaching doc and calendars now
+  POST /api/add_block   {"date": "YYYY-MM-DD"}: add a 6-hour Sermon Prep block that day, then re-read
   GET  /api/status      what the server is doing (no secrets)
   GET  /auth/google     start the Google sign-in (danny@3crosses.church)
   GET  /auth/callback   Google returns here
@@ -30,7 +31,7 @@ def _load_env(path: str) -> None:
 
 _load_env(os.path.join(HERE, ".env"))
 
-from fastapi import FastAPI, Request  # noqa: E402
+from fastapi import Body, FastAPI, Request  # noqa: E402
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse  # noqa: E402
 from starlette.concurrency import run_in_threadpool  # noqa: E402
 
@@ -79,6 +80,17 @@ def api_refresh() -> JSONResponse:
         data.refresh()
     except Exception as e:
         data.status["error"] = "%s: %s" % (type(e).__name__, str(e)[:300])
+    return api_data()
+
+
+@app.post("/api/add_block")
+def api_add_block(body: Dict = Body(...)) -> JSONResponse:
+    if not google_api.connected():
+        return JSONResponse({"error": "Not signed in to Google"}, status_code=400)
+    try:
+        data.add_block(str(body.get("date", "")))
+    except Exception as e:
+        return JSONResponse({"error": "%s: %s" % (type(e).__name__, str(e)[:200])}, status_code=500)
     return api_data()
 
 

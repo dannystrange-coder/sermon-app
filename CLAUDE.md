@@ -21,7 +21,7 @@ Deploying: push to `main`. The Mac mini pulls every minute (com.danny.sermon-app
 - data.py: reads Google (or the snapshot), caches data/cache.json, warmer thread every 5 minutes, builds /api/data.
 - google_api.py: OAuth web client for danny@3crosses.church (scopes: calendar, documents, youtube.force-ssl). Sign-in at /auth/google, callback /auth/callback, refresh token in secrets/google_token.json.
 - access.py: same Cloudflare Access check as the wealth app. ACCESS_AUD defaults to the wealth app's Access application; sermon.dannystrange.com is added to that application's domains.
-- static/index.html: the whole site. Tabs: Today (alerts, today's block, guest comments, your reviews, next blocks), Runway (one card per series: rough-draft batch + each final draft, covered or not), My sermons (rough draft / review / final draft scheduled dates + turn-in deadline), Sundays (Danny's Sundays shaded).
+- static/index.html: the whole site. Tabs: This week (alerts, guest comments due this week, this week's prep blocks with what each is for, Coming up = blocks in the next 2 weeks), Runway (one card per series: drafts batch + each final; the pill shows the scheduled date(s); Not covered shows + day buttons that add a 6-hour Sermon Prep block via POST /api/add_block, Mon/Thu 9-3, Wed 10-4, then re-read), My sermons (Draft / Review / Final scheduled dates + Turn in deadline), Sundays (Danny's Sundays in normal ink, others faded). No explanatory fine print on pages (Danny).
 
 ## Build phases (spec)
 1. Planning core (this): Sundays, Today, Prep Runway. Sunday calendar events not written yet (Danny already makes them by hand; ask before turning on).
