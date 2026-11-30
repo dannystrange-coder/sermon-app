@@ -23,9 +23,17 @@ PASSAGE_RE = re.compile(r"^\d+:\d+[a-z]?(?:\s*[-–—]\s*\d+(?::\d+)?[a-z]?)?$"
 def _load() -> Dict:
     try:
         with open(STORE) as f:
-            return json.load(f)
+            d = json.load(f)
     except Exception:
         return {"plans": []}
+    for p in d.get("plans", []):  # Sundays under a "Standalone" heading are standalones, however they were saved
+        on = False
+        for e in p.get("items") or []:
+            if e["kind"] == "heading":
+                on = _is_standalone_heading(e["title"])
+            elif on:
+                e["standalone"] = True
+    return d
 
 
 def _save(d: Dict) -> None:
