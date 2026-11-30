@@ -130,5 +130,13 @@ def events(calendar_id: str, start: str, end: str) -> List[Dict]:
 
 
 def busy(calendar_id: str, start: str, end: str) -> List[Dict]:
-    data = post(CAL + "/freeBusy", {"timeMin": start, "timeMax": end, "items": [{"id": calendar_id}]})
-    return data.get("calendars", {}).get(calendar_id, {}).get("busy", [])
+    """Free/busy in 50-day pieces (Google rejects long ranges with 400 Bad Request)."""
+    import datetime as dt
+    a, z = dt.datetime.fromisoformat(start), dt.datetime.fromisoformat(end)
+    out = []
+    while a < z:
+        b = min(z, a + dt.timedelta(days=50))
+        data = post(CAL + "/freeBusy", {"timeMin": a.isoformat(), "timeMax": b.isoformat(), "items": [{"id": calendar_id}]})
+        out += data.get("calendars", {}).get(calendar_id, {}).get("busy", [])
+        a = b
+    return out

@@ -37,6 +37,14 @@ def now() -> dt.datetime:
     return n.replace(tzinfo=None)
 
 
+def _rfc3339(x: dt.datetime) -> str:
+    """Local naive time -> '2026-11-30T11:30:00-08:00' (whole seconds, real Pacific offset)."""
+    x = x.replace(microsecond=0)
+    if TZ:
+        return x.replace(tzinfo=TZ).isoformat()
+    return x.isoformat() + "-08:00"
+
+
 def _local(s: str) -> str:
     """Calendar dateTime with offset -> Pacific local time without offset."""
     x = dt.datetime.fromisoformat(s.replace("Z", "+00:00"))
@@ -69,14 +77,18 @@ def refresh() -> Dict:
         if google_api.configured() and google_api.connected():
             try:
                 lines = preaching.docs_to_lines(google_api.document(DOC_ID))
-                start = (n - dt.timedelta(days=1)).isoformat() + "-08:00"
-                end = (n + dt.timedelta(days=HORIZON_DAYS)).isoformat() + "-08:00"
+                start = _rfc3339(n - dt.timedelta(days=1))
+                end = _rfc3339(n + dt.timedelta(days=HORIZON_DAYS))
                 ev = google_api.events(PREP_CAL, start, end)
                 blocks = [{"title": e.get("summary", "Prep"), "start": _local(e["start"]["dateTime"]),
                            "end": _local(e["end"]["dateTime"])}
                           for e in ev if "dateTime" in e.get("start", {}) and e.get("status") != "cancelled"]
-                busy = [{"start": _local(b["start"]), "end": _local(b["end"])}
-                        for b in google_api.busy(MAIN_CAL, start, end)]
+                try:  # free/busy only feeds the "open days" suggestions; never let it block the rest
+                    busy = [{"start": _local(b["start"]), "end": _local(b["end"])}
+                            for b in google_api.busy(MAIN_CAL, start, end)]
+                except Exception as e:
+                    busy = []
+                    status["busy_error"] = "%s: %s" % (type(e).__name__, str(e)[:300])
                 out.update(lines=lines, blocks=blocks, busy=busy, source="google")
                 status.update(error=None, source="google")
             except Exception as e:
