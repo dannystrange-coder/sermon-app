@@ -65,6 +65,15 @@ def parse_plan(text: str, start_year: int) -> List[Dict]:
             last_month = mon
             labels = [x.strip() for x in (m.group(4) or "").split(",") if x.strip()]
             rest = m.group(5).strip()
+            standalone = False
+            sm = re.search(r"(?:^|\s)[-–—]?\s*standalone\b\s*:?", rest, re.I)
+            if sm:
+                standalone = True
+                rest = (rest[:sm.start()] + " " + rest[sm.end():]).strip(" -–—:")
+            lm = re.fullmatch(r"\(([^)]*)\)", rest)
+            if lm and not re.search(r"\d+:\d+", lm.group(1)):
+                labels += [x.strip() for x in lm.group(1).split(",") if x.strip()]
+                rest = ""
             preacher = ""
             for tag in re.findall(r"\[([^\]]+)\]", rest):
                 tag = tag.strip()
@@ -80,7 +89,8 @@ def parse_plan(text: str, start_year: int) -> List[Dict]:
             elif PASSAGE_RE.match(rest):
                 passage, title = rest, ""
             out.append({"kind": "entry", "date": "%04d-%02d-%02d" % (year, mon, int(m.group(2))), "title": title,
-                        "passage": passage, "labels": labels, "preacher": preacher, "note": "", "updated": None})
+                        "passage": passage, "labels": labels, "preacher": preacher, "standalone": standalone,
+                        "note": "", "updated": None})
             continue
         nxt = next((l.strip() for l in lines[i + 1:] if l.strip()), "")
         is_heading = len(line) < 70 and not line.endswith((".", "”", '"', "!", "?")) and (not out or out[-1]["kind"] != "entry" or not out[-1]["note"] or ENTRY_RE.match(nxt))
@@ -114,7 +124,10 @@ def plan_text(plan: Dict) -> str:
         body = e["title"] + (" (%s)" % e["passage"] if e["title"] and e["passage"] else e["passage"])
         if e.get("preacher"):
             body += " [%s]" % e["preacher"]
-        lines.append(head + (": " + body.strip() if body.strip() else ""))
+        if e.get("standalone"):
+            body = (body + " - standalone").strip()
+        body = body.strip()
+        lines.append(head + ((" " + body if body.startswith("- ") else ": " + body) if body else ""))
     return "\n".join(lines)
 
 
@@ -159,6 +172,10 @@ def save_note(name: str, idx: int, text: str) -> Dict:
 
 def seed() -> None:
     """First run: load seeds/<book>.txt (Danny's plan as of Nov 30, 2026) if that book isn't in the app yet."""
+    # plans saved before standalones were understood: re-read their own text once
+    for p in _load()["plans"]:
+        if p.get("items") and any(e["kind"] == "entry" and "standalone" not in e for e in p["items"]):
+            set_plan(p["name"], plan_text(p))
     folder = os.path.join(HERE, "seeds")
     if not os.path.isdir(folder):
         return
@@ -186,7 +203,7 @@ def _context(plan: Dict, preaching_lines: List[str]) -> str:
         else:
             notes.append("- %s%s %s %s%s\n  Notes: %s" % (x["date"], " (" + ", ".join(x["labels"]) + ")" if x["labels"] else "",
                                                      x["title"], plan["name"] + " " + x["passage"] if x["passage"] else "",
-                                                     "", x["note"] or "(none yet)"))
+                                                     " [standalone]" if x.get("standalone") else "", x["note"] or "(none yet)"))
     upcoming = "\n".join(l for l in preaching_lines if l.strip())[-6000:]
     return ("Book: %s\n\nDanny's dated series plan and devotional notes:\n%s\n\n"
             "The end of the Upcoming Preaching Series doc (how his series lines are written, and the dates "

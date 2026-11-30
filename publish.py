@@ -29,12 +29,15 @@ MONTHS_FULL = ["January", "February", "March", "April", "May", "June", "July", "
 
 
 def section_entries(plan: Dict, title: str) -> List[Dict]:
+    """A series section's Sundays (standalone Sundays left out), or one standalone Sunday for "standalone:<date>"."""
+    if title.startswith("standalone:"):
+        return [x for x in plan["items"] if x["kind"] == "entry" and x["date"] == title.split(":", 1)[1]]
     out, on = [], False
     for x in plan["items"]:
         if x["kind"] == "heading":
             on = x["title"] == title
             continue
-        if on:
+        if on and not x.get("standalone"):
             out.append(x)
     return out
 

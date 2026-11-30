@@ -283,7 +283,14 @@ async function clearChat() { if (confirm("Start the conversation over?")) { DV =
 const nl = t => esc(t).replace(/\n/g, "<br>");
 const niv = ref => "https://www.biblegateway.com/passage/?search=" + encodeURIComponent(ref) + "&version=NIV";
 
-function sectionEntries(items, i) { const out = []; for (let k = i + 1; k < items.length && items[k].kind !== "heading"; k++) out.push(items[k]); return out; }
+function sectionEntries(items, i) { const out = []; for (let k = i + 1; k < items.length && items[k].kind !== "heading"; k++) if (!items[k].standalone) out.push(items[k]); return out; }
+async function readyStandalone(i) {
+  const p = plan(), x = p.items[i];
+  if (!x.title) { alert("Give this Sunday a title first (Edit plan)."); return; }
+  if (!confirm("Publish " + x.title + " (" + short(x.date) + ") as a standalone?")) return;
+  DV = await api("/api/devotional/section", {name: p.name, title: "standalone:" + x.date, status: "ready"});
+  location.hash = "#devotional/publish/" + i;
+}
 async function markReady(i) {
   const p = plan(), t = p.items[i].title, es = sectionEntries(p.items, i).filter(y => y.passage || y.title);
   const missing = es.filter(y => !y.title).length;
@@ -294,22 +301,23 @@ let pubBusy = false;
 async function openPublish(i) { location.hash = "#devotional/publish/" + i; }
 async function draftBlock(i) {
   const p = plan(); pubBusy = true; render();
-  try { DV = await api("/api/devotional/draft", {name: p.name, title: p.items[i].title}); } catch (e) { alert("Couldn't draft it: " + e.message); }
+  try { DV = await api("/api/devotional/draft", {name: p.name, title: secKey(p.items[i])}); } catch (e) { alert("Couldn't draft it: " + e.message); }
   pubBusy = false; render();
 }
 async function doPublish(i) {
-  const p = plan(), t = p.items[i].title, block = $("#pubblock").value;
-  if (!confirm("Publish " + t + " to the Upcoming Preaching Series doc?")) return;
+  const p = plan(), t = secKey(p.items[i]), block = $("#pubblock").value;
+  if (!confirm("Publish " + (p.items[i].title || t) + " to the Upcoming Preaching Series doc?")) return;
   pubBusy = true; render();
   try { DV = await api("/api/devotional/publish", {name: p.name, title: t, block}); location.hash = "#devotional"; D = await api("/api/data"); }
   catch (e) { alert("Couldn't publish: " + e.message); }
   pubBusy = false; render();
 }
 async function backToPlanning(i) {
-  const p = plan(); DV = await api("/api/devotional/section", {name: p.name, title: p.items[i].title, status: "planning"}); location.hash = "#devotional";
+  const p = plan(); DV = await api("/api/devotional/section", {name: p.name, title: secKey(p.items[i]), status: "planning"}); location.hash = "#devotional";
 }
+function secKey(x) { return x.kind === "entry" ? "standalone:" + x.date : x.title; }
 function publishPage(p, i) {
-  const x = p.items[i], sec = (p.sections || {})[x.title] || {};
+  const x = p.items[i], sec = (p.sections || {})[secKey(x)] || {};
   let h = '<div class="series" style="margin-top:4px">Publish: ' + esc(x.title) + '</div><div class="card">';
   if (pubBusy) return h + '<p class="mute">Working… this can take 30 seconds.</p></div>';
   if (!sec.block) return h + '<p class="small">The app drafts the series block for the preaching doc from your notes: big idea, flow line, theme verse, and a short description under each Sunday. You edit it before anything is published.</p><p><button class="btn" onclick="draftBlock(' + i + ')">Draft it</button> <a class="lnk" href="#devotional">Back</a></p></div>';
@@ -322,7 +330,7 @@ function publishPage(p, i) {
 
 function planForm(p) {
   return '<div class="card"><h2>' + (p ? "Edit plan" : "Set up a book") + '</h2>' +
-    '<p class="small mute">One Sunday per line: Apr 18: His Authority (1:16–28). Labels go in parentheses after the date: May 30 (Memorial Day): 3:20–35. Another preacher goes in brackets: Jun 6: 4:1–20 [AP]. A line without a date starts a section: a series, Buffer, or Standalone. Notes stay with their passage.</p>' +
+    '<p class="small mute">One Sunday per line: Apr 18: His Authority (1:16–28). Labels go in parentheses after the date: May 30 (Memorial Day): 3:20–35. Another preacher goes in brackets: Jun 6: 4:1–20 [AP]. A line without a date starts a series. Add \u201c- standalone\u201d after a Sunday to make it a standalone: Aug 22: Title (1:1–5) - standalone. Notes stay with their passage.</p>' +
     '<input id="dvname" class="inp" value="' + esc(p ? p.name : "Mark") + '" placeholder="Book">' +
     '<textarea id="dvplan" class="inp mono" rows="22">' + esc(p ? p.text : "") + '</textarea>' +
     '<p><button class="btn" onclick="savePlan()">Save plan</button> <a class="lnk" href="#devotional">Cancel</a></p></div>';
@@ -357,10 +365,14 @@ function pDevotional() {
       h += '<div class="row series-row"><div class="series grow">' + esc(x.title) + '</div>' + act + '</div><div class="card"><div class="list">'; open = true; return;
     }
     if (!open) { h += '<div class="card"><div class="list">'; open = true; }
-    const lab = x.labels.length ? ' <span class="pill">' + esc(x.labels.join(" · ")) + '</span>' : '';
+    const lab = (x.standalone ? ' <span class="pill dk">Standalone</span>' : '') + (x.labels.length ? ' <span class="pill">' + esc(x.labels.join(" · ")) + '</span>' : '');
+    const ssec = x.standalone ? ((p.sections || {})["standalone:" + x.date] || {}) : null;
+    const sact = !ssec ? '' : ssec.status === "published" ? '<span class="pill ok">In preaching doc</span>' :
+      ssec.status === "ready" ? '<button class="chip go" onclick="event.stopPropagation();location.hash=\'#devotional/publish/' + i + '\'">Publish</button>' :
+      (x.title ? '<button class="chip" onclick="event.stopPropagation();readyStandalone(' + i + ')">Publish</button>' : '');
     const main = x.title ? esc(x.title) + (x.passage ? ' <span class="mute">' + esc(x.passage) + '</span>' : '') : (x.passage ? esc(ref(x)) : '<span class="mute">No sermon set</span>');
     if (dvOpen === i) { h += '<div><div class="small mute">' + fmt(x.date) + lab + '</div><div style="margin:2px 0 8px"><b>' + main + '</b></div>' + editor(x, i) + '</div>'; return; }
-    h += '<div onclick="dvOpen=' + i + ';render()" style="cursor:pointer' + (x.passage ? '' : ';opacity:.6') + '"><div class="row"><span class="small mute grow">' + fmt(x.date) + lab + '</span>' + (x.note ? '<span class="pill ok">✓</span>' : '') + '</div><div>' + main + '</div>' + (x.note ? '<div class="small mute clamp">' + esc(x.note) + '</div>' : '') + '</div>';
+    h += '<div onclick="dvOpen=' + i + ';render()" style="cursor:pointer' + (x.passage ? '' : ';opacity:.6') + '"><div class="row"><span class="small mute grow">' + fmt(x.date) + lab + '</span>' + sact + (x.note ? '<span class="pill ok">✓</span>' : '') + '</div><div>' + main + '</div>' + (x.note ? '<div class="small mute clamp">' + esc(x.note) + '</div>' : '') + '</div>';
   });
   if (open) h += '</div></div>';
   h += '<div class="card"><div class="row"><h2 class="grow">Plan the series</h2>' + ((p.chat || []).length ? '<button class="lnk" onclick="clearChat()">Start over</button>' : '') + '</div>';
