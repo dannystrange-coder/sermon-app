@@ -40,6 +40,13 @@ main{max-width:760px;margin:0 auto;padding:16px}
 .banner.urgent{background:var(--warn);color:#fff}
 .banner.question{background:var(--q-soft);color:var(--q)}
 .bad-text{color:var(--warn)}
+.inp{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:6px 0}
+textarea.inp{resize:vertical;line-height:1.5}
+.lnk{border:0;background:none;color:var(--accent);font:inherit;font-size:14px;padding:4px}
+.clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.msg{padding:10px 12px;border-radius:14px;margin:8px 0;font-size:15px;line-height:1.5}
+.msg.user{background:var(--panel);margin-left:28px}
+.msg.assistant{background:var(--bg);border:1px solid var(--line);margin-right:12px}
 .pill.dk{background:var(--ink);color:var(--bg)}
 .card.now{border-color:var(--gold)}
 .adds{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}.adds button{border:1px solid var(--warn);background:var(--bg);color:var(--warn);border-radius:99px;padding:6px 12px;font:inherit;font-size:13.5px;font-weight:600}.q-text{color:var(--q)}
@@ -70,7 +77,7 @@ main{max-width:760px;margin:0 auto;padding:16px}
 .axis{display:flex;gap:5px;font-size:10.5px;color:var(--mute)}.axis span{flex:1;text-align:center}
 .key{display:flex;gap:14px;font-size:12.5px;color:var(--mute)}.key i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
 nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);display:flex;padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
-nav a{flex:1;text-align:center;text-decoration:none;color:var(--mute);font-size:11.5px;font-weight:500;padding:4px 0}
+nav a{flex:1;text-align:center;text-decoration:none;color:var(--mute);font-size:10.5px;font-weight:500;padding:4px 0}
 nav a svg{display:block;margin:0 auto 2px;width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 nav a.on{color:var(--accent)}
 .btn{display:inline-block;background:var(--accent);color:#fff;border:0;border-radius:12px;padding:10px 16px;font:inherit;font-weight:600;text-decoration:none}
@@ -88,6 +95,7 @@ nav a.on{color:var(--accent)}
   <a href="#today" data-p="today"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>This week</a>
   <a href="#runway" data-p="runway"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Runway</a>
   <a href="#mine" data-p="mine"><svg viewBox="0 0 24 24"><path d="M4 4h12l4 4v12H4z"/><path d="M8 12h8M8 16h6M8 8h4"/></svg>My sermons</a>
+  <a href="#devotional" data-p="devotional"><svg viewBox="0 0 24 24"><path d="M12 6c-2-1.5-5-2-8-1.8v13c3-.2 6 .3 8 1.8 2-1.5 5-2 8-1.8v-13c-3-.2-6 .3-8 1.8z"/><path d="M12 6v13"/></svg>Devotional</a>
   <a href="#sundays" data-p="sundays"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Sundays</a>
 </nav>
 <script>
@@ -113,7 +121,7 @@ async function api(path, body) {
   } finally { $("#ld").classList.add("hide"); }
 }
 async function load() { try { D = await api("/api/data"); render(); } catch (e) { $("#main").innerHTML = '<div class="card">Couldn\'t load: ' + esc(e.message) + '</div>'; } }
-async function refresh() { $("#rf").textContent = "…"; try { D = await api("/api/refresh", {}); render(); } finally { $("#rf").textContent = "Refresh"; } }
+async function refresh() { $("#rf").textContent = "…"; try { D = await api("/api/refresh", {}); if (location.hash.startsWith("#devotional")) DV = await api("/api/devotional"); render(); } finally { $("#rf").textContent = "Refresh"; } }
 
 function sermonLinks(s) {
   const l = [];
@@ -208,6 +216,7 @@ function pRunway() {
     h += '<div><div class="row"><b class="grow">' + (x.rough ? esc(x.rough.label.replace('Rough drafts', 'Drafts')) : 'Drafts') + '</b>' + statusPill(x.rough, "Done") + '</div>' + (x.rough ? stLine(x.rough, x.rough.due) : '<div class="small mute">All written.</div>') + '</div>';
     x.items.forEach(it => {
       const s = it.sermon, f = it.final;
+      if (it.draft) h += '<div><div class="row"><b class="grow">' + esc(it.draft.label) + '</b>' + statusPill(it.draft) + '</div>' + stLine(it.draft, it.draft.due) + '</div>';
       h += '<div><div class="row"><b class="grow">Final: ' + esc(s.title) + '</b>' + statusPill(f, "Done") + '</div><div class="small mute">' + fmt(s.date) + (s.review ? ' · review ' + short(s.review) : '') + '</div>' + (f ? stLine(f, f.due) : '') + (s.review_question ? '<div class="small q-text">' + esc(s.review_question) + '</div>' : '') + '</div>';
     });
     h += '</div></div>';
@@ -222,7 +231,7 @@ function pMine() {
   const cell = (label, val, bad) => '<div' + (bad ? ' class="bad"' : '') + '>' + label + '<b>' + val + '</b></div>';
   D.mine.forEach(s => {
     if (s.series !== ser) { ser = s.series; h += '<div class="series">' + esc(ser) + '</div>'; }
-    const rough = s.stage !== "not_started" ? cell("Draft", "Done") : s.special ? cell("Draft", "—") :
+    const rough = s.stage !== "not_started" ? cell("Draft", "Done") :
       s.rough_blocks.length ? cell("Draft", short(s.rough_blocks[s.rough_blocks.length - 1]), !s.rough_ok) : cell("Draft", "Not set", true);
     const review = s.review ? cell("Review", short(s.review)) : cell("Review", "Decide", true);
     const fin = s.stage === "final" ? cell("Final", "Done") : s.final_blocks.length ? cell("Final", short(s.final_blocks[0]), !s.final_ok || s.final_buffer) : cell("Final", "Not set", true);
@@ -247,10 +256,76 @@ function pSundays() {
   return h + '<p class="tiny mute">From the Upcoming Preaching Series doc · read ' + esc(D.fetched || "") + '</p>';
 }
 
-const PAGES = {today: ["This week", pToday], runway: ["Prep runway", pRunway], mine: ["My sermons", pMine], sundays: ["Sundays", pSundays]};
+let DV = null, dvOpen = null, dvBusy = false;
+async function loadDev() { try { DV = await api("/api/devotional"); } catch (e) { DV = {plans: [], error: e.message}; } render(); }
+const plan = () => (DV && DV.plans && DV.plans[0]) || null;
+async function saveOutline() {
+  const name = ($("#dvname").value || "Mark").trim(), text = $("#dvoutline").value;
+  DV = await api("/api/devotional/outline", {name, text}); dvOpen = null; render();
+}
+async function saveNote(idx) {
+  const p = plan(); const text = $("#note" + idx).value;
+  DV = await api("/api/devotional/note", {name: p.name, idx, text}); dvOpen = null; render();
+}
+async function sendChat() {
+  const p = plan(), box = $("#dvmsg"), message = box.value.trim();
+  if (!message || dvBusy) return;
+  dvBusy = true; render();
+  try { DV = await api("/api/devotional/chat", {name: p.name, message}); }
+  catch (e) { alert("Couldn't reach Claude: " + e.message); }
+  dvBusy = false; render();
+  const t = $("#dvthread"); if (t) t.scrollIntoView({block: "end"});
+}
+async function clearChat() { if (confirm("Start the conversation over?")) { DV = await api("/api/devotional/clear", {name: plan().name}); render(); } }
+const nl = t => esc(t).replace(/\n/g, "<br>");
+const niv = ref => "https://www.biblegateway.com/passage/?search=" + encodeURIComponent(ref) + "&version=NIV";
+
+function outlineForm(p) {
+  const text = p ? p.passages.map(x => x.heading ? x.title : x.ref + (x.title ? " | " + x.title : "")).join("\n") : "";
+  return '<div class="card"><h2>' + (p ? "Edit outline" : "Set up a book") + '</h2><p class="small mute">One passage per line, like: Mark 1:1–13 | The beginning. A line without a reference becomes a section heading.</p>' +
+    '<input id="dvname" class="inp" value="' + esc(p ? p.name : "Mark") + '" placeholder="Book">' +
+    '<textarea id="dvoutline" class="inp" rows="12" placeholder="Mark 1:1–13 | The beginning of the gospel">' + esc(text) + '</textarea>' +
+    '<p><button class="btn" onclick="saveOutline()">Save outline</button></p></div>';
+}
+
+function pDevotional() {
+  if (!DV) { loadDev(); return '<p class="mute">Loading…</p>'; }
+  const p = plan();
+  if (!p || location.hash === "#devotional/outline") return outlineForm(p);
+  const ps = p.passages, real = ps.filter(x => !x.heading), done = real.filter(x => x.note).length;
+  const next = ps.findIndex(x => !x.heading && !x.note);
+  let h = '<div class="series" style="margin-top:4px">' + esc(p.name) + ' <span class="mute small">' + done + ' of ' + real.length + ' passages</span></div>';
+  const editor = (x, i) => '<div class="links" style="margin-bottom:8px"><a href="' + niv(x.ref) + '" target="_blank">Read ' + esc(x.ref) + ' (NIV)</a></div>' +
+    '<textarea id="note' + i + '" class="inp" rows="7" placeholder="Your thoughts">' + esc(x.note) + '</textarea>' +
+    '<p style="margin:8px 0 0"><button class="btn" onclick="saveNote(' + i + ')">Save</button>' + (dvOpen === i ? ' <button class="lnk" onclick="dvOpen=null;render()">Cancel</button>' : '') + '</p>';
+  if (next >= 0 && dvOpen === null) {
+    const x = ps[next];
+    h += '<div class="card now"><div class="when">Next passage</div><div class="big">' + esc(x.ref) + '</div>' + (x.title ? '<div class="small mute" style="margin:-4px 0 8px">' + esc(x.title) + '</div>' : '') + editor(x, next) + '</div>';
+  }
+  h += '<div class="card"><div class="list">';
+  ps.forEach((x, i) => {
+    if (x.heading) { h += '<div><b>' + esc(x.title) + '</b></div>'; return; }
+    if (dvOpen === i) { h += '<div><div class="row"><b class="grow">' + esc(x.ref) + '</b></div>' + editor(x, i) + '</div>'; return; }
+    h += '<div onclick="dvOpen=' + i + ';render()" style="cursor:pointer"><div class="row"><span class="grow">' + esc(x.ref) + (x.title ? ' <span class="mute">· ' + esc(x.title) + '</span>' : '') + '</span>' + (x.note ? '<span class="pill ok">✓</span>' : '') + '</div>' + (x.note ? '<div class="small mute clamp">' + esc(x.note) + '</div>' : '') + '</div>';
+  });
+  h += '</div></div>';
+  h += '<div class="card"><div class="row"><h2 class="grow">Plan the series</h2>' + ((p.chat || []).length ? '<button class="lnk" onclick="clearChat()">Start over</button>' : '') + '</div>';
+  if (!DV.claude) h += '<p class="small mute">Needs the Claude API key on the Mac mini.</p>';
+  else {
+    h += '<div id="dvthread">';
+    (p.chat || []).forEach(m => h += '<div class="msg ' + m.role + '">' + nl(m.text) + '</div>');
+    if (dvBusy) h += '<div class="msg assistant mute">Thinking…</div>';
+    if (!(p.chat || []).length && !dvBusy) h += '<p class="small mute">Talk through where the miniseries break, titles and dates. Ask for doc lines when you’re ready.</p>';
+    h += '</div><textarea id="dvmsg" class="inp" rows="3" placeholder="Message"' + (dvBusy ? ' disabled' : '') + '></textarea><p style="margin:8px 0 0"><button class="btn" onclick="sendChat()"' + (dvBusy ? ' disabled' : '') + '>Send</button></p>';
+  }
+  h += '</div><p class="small"><a href="#devotional/outline">Edit outline</a></p>';
+  return h;
+}
+
+const PAGES = {today: ["This week", pToday], devotional: ["Devotional", pDevotional], runway: ["Prep runway", pRunway], mine: ["My sermons", pMine], sundays: ["Sundays", pSundays]};
 function render() {
   if (!D) return;
-  const p = (location.hash || "#today").slice(1);
+  const p = (location.hash || "#today").slice(1).split("/")[0];
   const [title, fn] = PAGES[p] || PAGES.today;
   $("#title").textContent = title;
   $("#main").innerHTML = fn();

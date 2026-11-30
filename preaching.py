@@ -78,7 +78,21 @@ def parse_line(raw: str, today: dt.date) -> Optional[Dict]:
     if not m or "[" not in first[m.end():] + first:
         return None
     if "|" not in first:
-        return None
+        # short form: "March 28 - Easter [Danny]"
+        lead = first[:m.start()].strip()
+        rest = first[m.end():]
+        tags = TAG_RE.findall(rest)
+        if lead or not tags:
+            return None
+        title = TAG_RE.sub("", rest).strip(" -–—:|")
+        if not title:
+            return None
+        preacher = tags[0].strip()
+        others = [t.strip() for t in tags[1:]]
+        date = _date(m, today)
+        return {"title": title, "passage": "", "date": date.isoformat(), "preacher": preacher,
+                "danny": is_danny(preacher), "tags": others, "draft": any(t.upper() == "DRAFT" for t in others),
+                "link": None, "description": ""}
     date = _date(m, today)
     link = None
     lm = LINK_RE.search(first)
@@ -128,7 +142,7 @@ def parse(lines: List[str], today: Optional[dt.date] = None) -> Dict:
                 cur = {"name": "Standalone", "sermons": []}
                 series.append(cur)
             s["series"] = cur["name"]
-            special = any(k in s["title"].lower() for k in ("celebrate new life", "standalone")) or \
+            special = any(k in s["title"].lower() for k in ("celebrate new life", "standalone", "easter", "christmas")) or \
                 any(t.upper().startswith("CNL") for t in s["tags"])
             s["special"] = special
             s["id"] = s["date"] + "-" + re.sub(r"[^a-z0-9]+", "-", s["title"].lower()).strip("-")[:40]

@@ -103,6 +103,12 @@ def tasks(dl: List[Dict], now: dt.datetime) -> List[Dict]:
     for s in dl:
         if s["stage"] == "not_started" and not s.get("special"):
             by_series.setdefault(s["series"], []).append(s)
+    for s in dl:  # Easter, Christmas Eve, Celebrate New Life: their own one-sermon draft, due 2 weeks before
+        if s["stage"] == "not_started" and s.get("special"):
+            out.append({"kind": "rough", "key": "rough:" + s["id"], "series": s["series"], "sermons": [s["id"]],
+                        "label": "Draft: " + s["title"], "hours": DAY_HOURS, "days": 1,
+                        "start": now - dt.timedelta(hours=12),
+                        "due": dt.datetime.combine(d(s["date"]) - dt.timedelta(days=14), dt.time(17, 0)), "after": None})
     for name, ss in by_series.items():
         n = len(ss)
         days = rough_days(n)
@@ -119,7 +125,7 @@ def tasks(dl: List[Dict], now: dt.datetime) -> List[Dict]:
                     "label": "Final draft: " + s["title"], "hours": DAY_HOURS,
                     "start": max(dt.datetime.combine(first, dt.time(0, 0)), now - dt.timedelta(hours=12)),
                     "due": dt.datetime.fromisoformat(s["turn_in"]),
-                    "after": ("rough:" + s["series"]) if s["stage"] == "not_started" and not s.get("special") else None})
+                    "after": (("rough:" + s["id"]) if s.get("special") else ("rough:" + s["series"])) if s["stage"] == "not_started" else None})
     return out
 
 
@@ -258,7 +264,8 @@ def series_view(doc: Dict, dl: List[Dict], sched: Dict) -> List[Dict]:
         mine = [s for s in dl if s["series"] == x["name"]]
         if not mine:
             continue
-        items = [{"sermon": s, "final": by_key.get("final:" + s["id"])} for s in mine]
+        items = [{"sermon": s, "final": by_key.get("final:" + s["id"]),
+                  "draft": by_key.get("rough:" + s["id"]) if s.get("special") else None} for s in mine]
         out.append({"name": x["name"], "start": x["start"], "rough": by_key.get("rough:" + x["name"]),
                     "rough_due": mine[0]["rough_due"], "items": items})
     return out
@@ -268,7 +275,7 @@ def attach_schedule(dl: List[Dict], sched: Dict) -> None:
     """Each sermon gets the blocks its rough draft and final draft are scheduled in."""
     by_key = {s["key"]: s for s in sched["status"]}
     for s in dl:
-        r = by_key.get("rough:" + s["series"]) if s["stage"] == "not_started" and not s.get("special") else None
+        r = by_key.get(("rough:" + s["id"]) if s.get("special") else ("rough:" + s["series"])) if s["stage"] == "not_started" else None
         f = by_key.get("final:" + s["id"])
         s["rough_blocks"] = r["blocks"] if r else []
         s["rough_ok"] = r["ok"] if r else None

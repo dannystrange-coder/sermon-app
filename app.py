@@ -5,6 +5,11 @@ Endpoints
   GET  /api/data        Sundays, Danny's sermons with deadlines, prep runway, today's work
   POST /api/refresh     re-read the preaching doc and calendars now
   POST /api/add_block   {"date": "YYYY-MM-DD"}: add a 6-hour Sermon Prep block that day, then re-read
+  GET  /api/devotional  books with passage outlines, notes and the series-planning conversation
+  POST /api/devotional/outline {"name", "text"}   set or replace a book's outline (keeps notes)
+  POST /api/devotional/note    {"name", "idx", "text"}
+  POST /api/devotional/chat    {"name", "message"}  ask Claude about the series (ANTHROPIC_API_KEY)
+  POST /api/devotional/clear   {"name"}  start the conversation over
   GET  /api/status      what the server is doing (no secrets)
   GET  /auth/google     start the Google sign-in (danny@3crosses.church)
   GET  /auth/callback   Google returns here
@@ -36,6 +41,8 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTex
 from starlette.concurrency import run_in_threadpool  # noqa: E402
 
 import access  # noqa: E402
+import claude_api  # noqa: E402
+import devotional  # noqa: E402
 import data  # noqa: E402
 import google_api  # noqa: E402
 
@@ -92,6 +99,51 @@ def api_add_block(body: Dict = Body(...)) -> JSONResponse:
     except Exception as e:
         return JSONResponse({"error": "%s: %s" % (type(e).__name__, str(e)[:200])}, status_code=500)
     return api_data()
+
+
+def _dev(extra: Dict = None) -> JSONResponse:
+    out = devotional.all_plans()
+    out["claude"] = claude_api.configured()
+    out.update(extra or {})
+    return JSONResponse(out)
+
+
+@app.get("/api/devotional")
+def api_devotional() -> JSONResponse:
+    return _dev()
+
+
+@app.post("/api/devotional/outline")
+def api_dev_outline(body: Dict = Body(...)) -> JSONResponse:
+    name = str(body.get("name", "")).strip()
+    if not name:
+        return JSONResponse({"error": "Name the book"}, status_code=400)
+    devotional.set_outline(name, str(body.get("text", "")))
+    return _dev()
+
+
+@app.post("/api/devotional/note")
+def api_dev_note(body: Dict = Body(...)) -> JSONResponse:
+    devotional.save_note(str(body["name"]), int(body["idx"]), str(body.get("text", "")))
+    return _dev()
+
+
+@app.post("/api/devotional/chat")
+def api_dev_chat(body: Dict = Body(...)) -> JSONResponse:
+    if not claude_api.configured():
+        return JSONResponse({"error": "ANTHROPIC_API_KEY isn't set on the Mac mini yet"}, status_code=400)
+    try:
+        lines = data.cached().get("lines", [])
+        devotional.chat(str(body["name"]), str(body.get("message", "")), lines)
+    except Exception as e:
+        return JSONResponse({"error": "%s: %s" % (type(e).__name__, str(e)[:300])}, status_code=500)
+    return _dev()
+
+
+@app.post("/api/devotional/clear")
+def api_dev_clear(body: Dict = Body(...)) -> JSONResponse:
+    devotional.clear_chat(str(body["name"]))
+    return _dev()
 
 
 @app.get("/api/status")
