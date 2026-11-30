@@ -98,23 +98,34 @@ def parse_plan(text: str, start_year: int) -> List[Dict]:
             out.append({"kind": "heading", "title": line})
         elif out and out[-1]["kind"] == "entry":
             e = out[-1]
-            e["note"] = (e["note"] + ("\n" if e["note"] and not e["note"].endswith("\n") else "") + line)
+            sep = "" if not e["note"] else ("\n" if e["note"].endswith("\n") else "\n")
+            e["note"] = e["note"] + sep + line
         else:
             out.append({"kind": "heading", "title": line})
+    under_standalone = False
     for e in out:
+        if e["kind"] == "heading":
+            under_standalone = _is_standalone_heading(e["title"])
+        elif under_standalone:
+            e["standalone"] = True  # a "Standalone" section: every Sunday in it stands alone
         if e["kind"] == "entry":
             e["note"] = re.sub(r"\n{3,}", "\n\n", e["note"]).strip()
     return out
 
 
+def _is_standalone_heading(title: str) -> bool:
+    return bool(re.fullmatch(r"\s*standalones?\s*", title, re.I))
+
+
 def plan_text(plan: Dict) -> str:
     """The plan back as text, without notes (for Edit plan)."""
-    lines, year = [], None
+    lines, year, in_sa = [], None, False
     for e in plan["items"]:
         if e["kind"] == "heading":
             if lines:
                 lines.append("")
             lines.append(e["title"])
+            in_sa = _is_standalone_heading(e["title"])
             continue
         x = dt.date.fromisoformat(e["date"])
         head = "%s %d" % (MONTHS[x.month - 1], x.day) + (", %d" % x.year if x.year != year else "")
@@ -124,7 +135,7 @@ def plan_text(plan: Dict) -> str:
         body = e["title"] + (" (%s)" % e["passage"] if e["title"] and e["passage"] else e["passage"])
         if e.get("preacher"):
             body += " [%s]" % e["preacher"]
-        if e.get("standalone"):
+        if e.get("standalone") and not in_sa:
             body = (body + " - standalone").strip()
         body = body.strip()
         lines.append(head + ((" " + body if body.startswith("- ") else ": " + body) if body else ""))
