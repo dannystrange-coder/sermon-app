@@ -20,7 +20,7 @@
 --page:light-dark(#f4f3ef,#12110f);--bg:light-dark(#fff,#1b1a17);--ink:light-dark(#17150f,#ece9e2);--mute:light-dark(#67635a,#a29d92);
 --line:light-dark(#e6e2d8,#2c2a25);--accent:light-dark(#7a2e2e,#e08d7d);--accent-soft:light-dark(#f5e9e6,#3a2320);
 --gold:light-dark(#a87b1f,#e2bf6d);--good:light-dark(#1d7a4c,#5cc28b);--good-soft:light-dark(#e4f2ea,#173225);
---warn:light-dark(#b0451f,#f08a63);--warn-soft:light-dark(#fbebe3,#3a2117);--panel:light-dark(#f8f7f3,#201f1b)}
+--warn:light-dark(#b0451f,#f08a63);--warn-soft:light-dark(#fbebe3,#3a2117);--q:light-dark(#2f5d8a,#8fb6dd);--q-soft:light-dark(#e6eef6,#1c2a38);--panel:light-dark(#f8f7f3,#201f1b)}
 *{box-sizing:border-box;min-width:0}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--page);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;-webkit-tap-highlight-color:transparent;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
@@ -36,17 +36,23 @@ main{max-width:760px;margin:0 auto;padding:16px}
 .row{display:flex;gap:10px;align-items:baseline}.row .grow{flex:1}
 .pill{display:inline-block;font-size:12px;font-weight:600;padding:2px 9px;border-radius:99px;background:var(--panel);color:var(--mute);white-space:nowrap}
 .pill.ok{background:var(--good-soft);color:var(--good)}.pill.bad{background:var(--warn-soft);color:var(--warn)}.pill.me{background:var(--accent-soft);color:var(--accent)}
-.banner{display:block;background:var(--warn-soft);color:var(--warn);border-radius:14px;padding:12px 14px;margin-bottom:14px;font-weight:500;text-decoration:none}
+.banner{display:block;background:var(--warn-soft);color:var(--warn);border-radius:14px;padding:12px 14px;margin-bottom:10px;font-weight:500;text-decoration:none}
+.banner.urgent{background:var(--warn);color:#fff}
+.banner.question{background:var(--q-soft);color:var(--q)}
+.bad-text{color:var(--warn)}.q-text{color:var(--q)}
+.card.redline{border-color:var(--warn)}
+.dates.four{grid-template-columns:repeat(4,1fr)}.dates div.bad{background:var(--warn-soft);color:var(--warn)}.dates div.bad b{color:var(--warn)}
+.card.flush{padding:0;overflow:hidden}
 .big{font-family:"Libre Caslon Text",Georgia,serif;font-size:22px;line-height:1.25;margin:4px 0 8px}
 .when{font-size:13px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--gold)}
 .sermon{border-top:1px solid var(--line);padding:12px 0}.sermon:first-child{border-top:0;padding-top:4px}
 .links{display:flex;gap:14px;flex-wrap:wrap;font-size:14px;margin-top:6px}
 .list>div{border-top:1px solid var(--line);padding:11px 0}.list>div:first-child{border-top:0;padding-top:0}
 .series{margin:22px 4px 8px;font-family:"Libre Caslon Text",Georgia,serif;font-size:18px}
-.sun{display:grid;grid-template-columns:62px 1fr;gap:12px;padding:11px 0;border-top:1px solid var(--line)}
+.sun{display:grid;grid-template-columns:62px 1fr;gap:12px;padding:11px 16px;border-top:1px solid var(--line)}
 .sun:first-of-type{border-top:0}
 .sun .dt{font-size:13px;color:var(--mute);line-height:1.3}.sun .dt b{display:block;font-size:20px;color:var(--ink);font-weight:500}
-.sun.mine .ttl{font-weight:600}
+.sun.mine{background:var(--accent-soft);box-shadow:inset 4px 0 0 var(--accent)}.sun.mine .dt b{color:var(--accent)}
 .sun.past{opacity:.55}
 .dates{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
 .dates div{background:var(--panel);border-radius:10px;padding:7px 9px;font-size:12.5px;color:var(--mute)}
@@ -105,7 +111,6 @@ async function api(path, body) {
 }
 async function load() { try { D = await api("/api/data"); render(); } catch (e) { $("#main").innerHTML = '<div class="card">Couldn\'t load: ' + esc(e.message) + '</div>'; } }
 async function refresh() { $("#rf").textContent = "…"; try { D = await api("/api/refresh", {}); render(); } finally { $("#rf").textContent = "Refresh"; } }
-async function setStage(id, stage) { D = await api("/api/stage", {id, stage}); render(); }
 
 function sermonLinks(s) {
   const l = [];
@@ -115,9 +120,9 @@ function sermonLinks(s) {
   return l.length ? '<div class="links">' + l.join("") + '</div>' : "";
 }
 
-function banner() {
-  if (!D.short_count) return "";
-  return '<a class="banner" href="#runway">' + D.short_count + ' deadline' + (D.short_count === 1 ? " isn't" : "s aren't") + ' covered by prep blocks yet. See Runway.</a>';
+function alertsHtml(levels) {
+  return (D.alerts || []).filter(a => levels.includes(a.level)).map(a =>
+    '<a class="banner ' + a.level + '" href="' + a.link + '">' + esc(a.text) + '</a>').join("");
 }
 
 function connectCard() {
@@ -128,72 +133,99 @@ function connectCard() {
     (g.configured ? '<p><a class="btn" href="/auth/google">Sign in as danny@3crosses.church</a></p>' : '<p class="mute">Waiting on the Google client setup.</p>') + '</div>';
 }
 
+const blockDates = list => list.map(short).join(", ");
+
 function pToday() {
-  const t = D.today; let h = banner() + connectCard();
+  const t = D.today; let h = alertsHtml(["urgent", "warn", "question"]) + connectCard();
   h += '<h1>' + fmt(t.date) + '</h1><p class="mute small" style="margin-top:2px">' + (t.blocks_today.length ? "Prep day." : "No prep block today.") + '</p>';
-  const block = b => {
-    let x = '<div class="card"><div class="when">' + time(b.start) + '–' + time(b.end) + ' · ' + b.hours + ' hours</div><div class="big">' + esc(b.label) + '</div>';
+  t.blocks_today.forEach(b => {
+    let x = '<div class="card' + (b.short_block ? ' redline' : '') + '"><div class="when">' + time(b.start) + '–' + time(b.end) + ' · ' + b.hours + ' hours' + (b.buffer && !b.task ? ' · buffer' : '') + '</div><div class="big">' + esc(b.label || (b.buffer ? "Buffer block: catch up if needed" : "Open: get ahead")) + '</div>';
+    if (b.task && b.kind === "rough") x += '<div class="small mute">' + esc(b.series) + '</div>';
     (b.sermon_list || []).forEach(s => { x += '<div class="sermon"><div class="row"><b class="grow">' + esc(s.title) + '</b><span class="pill">' + short(s.date) + '</span></div>' + sermonLinks(s) + '</div>'; });
-    if (!b.task) x += '<p class="small mute">Nothing is due that fits this block. Use it to get ahead.</p>';
-    return x + '</div>';
-  };
-  t.blocks_today.forEach(b => h += block(b));
+    if (b.short_block) x += '<p class="small bad-text">Not enough time in this block. Extend it to 6 hours.</p>';
+    h += x + '</div>';
+  });
   if (t.guest_comments.length) {
-    h += '<div class="card"><h2>Comment on guest sermons</h2><div class="list">';
-    t.guest_comments.forEach(g => h += '<div><div class="row"><b class="grow">' + esc(g.title) + '</b><span class="pill">' + esc(g.preacher) + '</span></div><div class="small mute">Comments by ' + fmt(g.comment_by) + ' (' + rel(g.comment_by) + ') · review ' + fmt(g.review) + '</div>' + (g.link ? '<div class="links"><a href="' + esc(g.link) + '" target="_blank">Open doc</a></div>' : '<div class="small mute">No doc linked in the preaching doc yet.</div>') + '</div>');
-    h += '</div></div>';
+    t.guest_comments.forEach(g => {
+      h += '<div class="card"><h2>' + (g.who ? 'Comment on ' + esc(g.who) + '’s sermon' : 'Comment on sermon') + '</h2>';
+      h += '<div class="row"><b class="grow">' + esc(g.title) + '</b><span class="pill">' + short(g.date) + '</span></div>';
+      h += '<div class="small mute">Comments by ' + fmt(g.comment_by) + ' (' + rel(g.comment_by) + ') · review ' + fmt(g.review) + '</div>';
+      if (g.link) h += '<div class="links"><a href="' + esc(g.link) + '" target="_blank">Open doc</a>' + (g.posted ? '<span class="mute">posted in #sermon-review ' + short(g.posted) + '</span>' : '') + '</div>';
+      else h += '<div class="small mute" style="margin-top:4px">' + (g.slack ? 'Not posted in #sermon-review yet.' : 'Not posted yet. (The app isn’t reading #sermon-review yet.)') + '</div>';
+      h += '</div>';
+    });
   }
   if (t.reviews.length) {
-    h += '<div class="card"><h2>Sermon review</h2><div class="list">';
-    t.reviews.forEach(s => h += '<div><div class="row"><b class="grow">' + esc(s.title) + '</b><span class="pill">' + short(s.date) + '</span></div><div class="small mute">Review ' + fmt(s.review) + ' · team notes due ' + fmt(s.notes_due) + '</div></div>');
+    h += '<div class="card"><h2>Your sermons at review</h2><div class="list">';
+    t.reviews.forEach(s => h += '<div><div class="row"><b class="grow">' + esc(s.title) + '</b><span class="pill">' + short(s.date) + '</span></div><div class="small mute">Review ' + fmt(s.review) + ' · rough draft to the team by ' + fmt(isoMinus(s.review, 1)) + '</div></div>');
     h += '</div></div>';
   }
   if (t.next_blocks.length) {
     h += '<div class="card"><h2>Next prep blocks</h2><div class="list">';
-    t.next_blocks.forEach(b => h += '<div><div class="small mute">' + fmt(b.start) + ' · ' + time(b.start) + '–' + time(b.end) + '</div><div>' + esc(b.label) + '</div></div>');
+    t.next_blocks.forEach(b => h += '<div' + (b.short_block ? ' class="bad-text"' : '') + '><div class="small mute">' + fmt(b.start) + ' · ' + time(b.start) + '–' + time(b.end) + '</div><div>' + esc(b.label ? (b.kind === "rough" ? b.label + ': ' + b.series : b.label) : (b.buffer ? "Buffer" : "Open: get ahead")) + '</div></div>');
     h += '</div></div>';
   } else if (!t.blocks_today.length) h += '<div class="card small mute">No prep blocks on the Sermon Prep calendar yet.</div>';
   return h;
 }
+const isoMinus = (s, n) => { const x = dd(s); x.setDate(x.getDate() - n); return x.getFullYear() + "-" + String(x.getMonth()+1).padStart(2,"0") + "-" + String(x.getDate()).padStart(2,"0"); };
+
+function statusPill(st, doneText) {
+  if (!st) return '<span class="pill ok">' + (doneText || "Done") + '</span>';
+  if (st.ok && st.uses_buffer) return '<span class="pill bad">Extend block</span>';
+  if (st.ok) return '<span class="pill ok">Covered</span>';
+  return '<span class="pill bad">Not covered</span>';
+}
+function stLine(st, due) {
+  if (!st) return "";
+  let x = '<div class="small mute">Due ' + fmt(due) + ' · ' + (st.blocks.length ? 'scheduled ' + blockDates(st.blocks) : 'no block scheduled') + '</div>';
+  if (!st.ok) x += '<div class="small bad-text">' + (st.suggest && st.suggest.length ? 'Open days to add a 6-hour block: ' + st.suggest.map(short).join(", ") : 'No open Mon/Wed/Thu before it. Move something or hand off a Sunday.') + '</div>';
+  else if (st.uses_buffer) x += '<div class="small bad-text">Uses a short block. Extend it to 6 hours.</div>';
+  return x;
+}
 
 function pRunway() {
-  let h = connectCard() + '<div class="card"><h2>Prep hours by week</h2>';
-  const max = Math.max(6, ...D.weeks.map(w => Math.max(w.prep_hours, w.due_hours)));
-  h += '<div class="bars">' + D.weeks.map(w => '<div class="w" title="' + short(w.week) + '"><div class="h" style="height:' + (w.prep_hours / max * 100) + '%"></div><div class="n" style="height:' + (w.due_hours / max * 100) + '%"></div></div>').join("") + '</div>';
-  h += '<div class="axis">' + D.weeks.map((w, i) => '<span>' + (i % 3 === 0 ? short(w.week) : "") + '</span>').join("") + '</div>';
-  h += '<div class="key" style="margin-top:8px"><span><i style="background:var(--good)"></i>Prep hours on calendar</span><span><i style="background:var(--accent)"></i>Hours of work due</span></div></div>';
-  h += '<div class="card"><h2>Deadlines</h2><div class="list">';
-  if (!D.runway.length) h += '<div class="mute small">Nothing due.</div>';
-  D.runway.forEach(s => {
-    const pill = s.ok ? '<span class="pill ok">Covered</span>' : s.late_but_done ? '<span class="pill bad">Late</span>' : '<span class="pill bad">Short ' + s.short_hours + ' h</span>';
-    let x = '<div><div class="row"><b class="grow">' + esc(s.label) + '</b>' + pill + '</div><div class="small mute">Due ' + fmt(s.due) + ' (' + rel(s.due) + ') · ' + s.hours + ' hours' + (s.finished ? ' · finishes ' + short(s.finished) : '') + '</div>';
-    if (!s.ok) x += '<div class="small" style="margin-top:4px">' + (s.suggest.length ? 'Open days to add a prep block: ' + s.suggest.map(short).join(", ") : 'No open Mon/Wed/Thu before it. Move something or hand off a Sunday.') + '</div>';
-    h += x + '</div>';
+  let h = connectCard();
+  if (!D.series.length) return h + '<div class="card mute">No sermons of yours ahead in the preaching doc.</div>';
+  D.series.forEach(x => {
+    h += '<div class="series">' + esc(x.name) + ' <span class="mute small">from ' + short(x.start) + '</span></div><div class="card"><div class="list">';
+    const roughDone = !x.rough;
+    h += '<div><div class="row"><b class="grow">' + (x.rough ? esc(x.rough.label) : 'Rough drafts') + '</b>' + statusPill(x.rough, "Done") + '</div>' + (x.rough ? stLine(x.rough, x.rough.due) : '<div class="small mute">All written.</div>') + '</div>';
+    x.items.forEach(it => {
+      const s = it.sermon, f = it.final;
+      h += '<div><div class="row"><b class="grow">Final draft: ' + esc(s.title) + '</b>' + statusPill(f, s.stage === "final" ? "Done" : "Done") + '</div><div class="small mute">' + fmt(s.date) + (s.review ? ' · review ' + short(s.review) : '') + '</div>' + (f ? stLine(f, f.due) : '') + (s.review_question ? '<div class="small q-text">' + esc(s.review_question) + '</div>' : '') + '</div>';
+    });
+    h += '</div></div>';
   });
-  return h + '</div></div><p class="tiny mute">Rules: rough drafts for a series are due 2 weeks before it starts (1 prep day ≈ 2–3 drafts, each extra day ≈ 1 more). Final draft 4 h after review, by Thursday noon. Graphics 3.5 h after the final draft.</p>';
+  return h + '<p class="tiny mute">Rough drafts for a series are due 2 weeks before it starts (one 6-hour day ≈ 2–3 drafts, each extra day ≈ 1 more). A final draft takes one 6-hour block after its review, by the Thursday noon before. Shorter blocks are buffers.</p>';
 }
 
 function pMine() {
   let h = connectCard();
   if (!D.mine.length) return h + '<div class="card mute">No sermons of yours ahead in the preaching doc.</div>';
   let ser = "";
+  const cell = (label, val, bad) => '<div' + (bad ? ' class="bad"' : '') + '>' + label + '<b>' + val + '</b></div>';
   D.mine.forEach(s => {
     if (s.series !== ser) { ser = s.series; h += '<div class="series">' + esc(ser) + '</div>'; }
-    h += '<div class="card"><div class="row"><div class="grow"><div class="when">' + fmt(s.date) + '</div><div class="big" style="font-size:19px">' + esc(s.title) + '</div></div></div>';
-    h += '<div class="dates"><div>Rough draft<b>' + short(s.rough_due) + '</b></div><div>Review<b>' + short(s.review) + '</b></div><div>Turn in<b>' + short(s.turn_in) + '</b></div></div>';
-    h += '<div class="stages">' + Object.entries(D.stages).map(([k, v]) => '<button class="' + (s.stage === k ? "on" : "") + '" onclick="setStage(\'' + s.id + '\',\'' + k + '\')">' + v + '</button>').join("") + '</div>';
+    const rough = s.stage !== "not_started" ? cell("Rough draft", "Done") : s.special ? cell("Rough draft", "—") :
+      s.rough_blocks.length ? cell("Rough draft", short(s.rough_blocks[s.rough_blocks.length - 1]), !s.rough_ok) : cell("Rough draft", "Not set", true);
+    const review = s.review ? cell("Review", short(s.review)) : cell("Review", "Decide", true);
+    const fin = s.stage === "final" ? cell("Final draft", "Done") : s.final_blocks.length ? cell("Final draft", short(s.final_blocks[0]), !s.final_ok || s.final_buffer) : cell("Final draft", "Not set", true);
+    h += '<div class="card"><div class="when">' + fmt(s.date) + '</div><div class="big" style="font-size:19px">' + esc(s.title) + '</div>';
+    h += '<div class="dates four">' + rough + review + fin + cell("Turn in", short(s.turn_in)) + '</div>';
+    h += '<div class="row"><span class="pill' + (s.stage === "final" ? " ok" : "") + '">' + esc(s.stage_label) + '</span></div>';
+    if (s.review_question) h += '<div class="small q-text" style="margin-top:6px">' + esc(s.review_question) + '</div>';
     h += sermonLinks(s) + '</div>';
   });
-  return h;
+  return h + '<p class="tiny mute">Stage comes from the preaching doc: a linked title marked [DRAFT] is a rough draft; remove [DRAFT] when the final is done.</p>';
 }
 
 function pSundays() {
   let h = connectCard(), ser = "", open = false;
   D.sundays.forEach(s => {
-    if (s.series !== ser) { if (open) h += '</div>'; ser = s.series; h += '<div class="series">' + esc(ser) + '</div><div class="card">'; open = true; }
+    if (s.series !== ser) { if (open) h += '</div>'; ser = s.series; h += '<div class="series">' + esc(ser) + '</div><div class="card flush">'; open = true; }
     const x = dd(s.date), past = days(s.date) < 0;
     h += '<div class="sun' + (s.danny ? " mine" : "") + (past ? " past" : "") + '"><div class="dt">' + MON[x.getMonth()] + '<b>' + x.getDate() + '</b></div><div><div class="ttl">' + (s.link ? '<a href="' + esc(s.link) + '" target="_blank" style="color:inherit">' + esc(s.title) + '</a>' : esc(s.title)) + '</div>';
-    h += '<div class="small mute">' + esc(s.passage) + '</div><div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap"><span class="pill' + (s.danny ? " me" : "") + '">' + esc(s.preacher) + '</span>' + (s.tags || []).filter(t => t.toUpperCase() !== "DRAFT").map(t => '<span class="pill">' + esc(t) + '</span>').join("") + (s.danny && s.stage && !past ? '<span class="pill">' + esc(D.stages[s.stage]) + '</span>' : "") + '</div></div></div>';
+    h += '<div class="small mute">' + esc(s.passage) + '</div><div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap"><span class="pill' + (s.danny ? " me" : "") + '">' + esc(s.danny ? "Danny" : (s.who || s.preacher)) + '</span>' + (s.tags || []).filter(t => t.toUpperCase() !== "DRAFT").map(t => '<span class="pill">' + esc(t) + '</span>').join("") + (s.danny && s.stage && !past ? '<span class="pill">' + esc(D.stages[s.stage]) + '</span>' : "") + '</div></div></div>';
   });
   if (open) h += '</div>';
   return h + '<p class="tiny mute">From the Upcoming Preaching Series doc · read ' + esc(D.fetched || "") + '</p>';

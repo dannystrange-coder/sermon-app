@@ -1,4 +1,4 @@
-"""Loads the preaching doc and calendars, caches them in data/, and builds what the pages show.
+"""Loads the preaching doc, calendars and #sermon-review, caches them in data/, and builds what the pages show.
 
 Without a Google sign-in the app runs on tests/doc_snapshot.md (the doc as of Nov 30, 2026) and no prep blocks.
 """
@@ -7,7 +7,7 @@ import json
 import os
 import threading
 import time
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 try:
     from zoneinfo import ZoneInfo
@@ -15,21 +15,23 @@ except ImportError:  # pragma: no cover
     ZoneInfo = None
 
 import google_api
+import people
 import plan
 import preaching
+import slack
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, "data")
 CACHE = os.path.join(DATA, "cache.json")
-PROGRESS = os.path.join(DATA, "progress.json")
 TZ = ZoneInfo("America/Los_Angeles") if ZoneInfo else None
 DOC_ID = os.environ.get("PREACHING_DOC_ID", "1rtC8msUuR-moONFT_uv7aRxD613eXLLrRIOsJ0FTIig")
 PREP_CAL = os.environ.get("PREP_CALENDAR_ID",
                           "c_cab87d0088f48945fe3dd640722f686411a6caaa84d2f566456af3f1c9cbfb34@group.calendar.google.com")
 MAIN_CAL = os.environ.get("MAIN_CALENDAR_ID", "primary")
+REVIEW_TITLE = os.environ.get("REVIEW_EVENT_TITLE", "Sermon Review")
 HORIZON_DAYS = 200
 _lock = threading.Lock()
-status: Dict = {"last_refresh": None, "error": None, "source": None}
+status: Dict = {"last_refresh": None, "error": None, "source": None, "busy_error": None, "slack_error": None}
 
 
 def now() -> dt.datetime:
@@ -70,7 +72,7 @@ def _write_json(path: str, value) -> None:
 
 
 def refresh() -> Dict:
-    """Re-read Google (or the snapshot) and save the cache."""
+    """Re-read Google, Slack (or the snapshot) and save the cache."""
     with _lock:
         n = now()
         out: Dict = {"fetched": n.isoformat(timespec="seconds")}
@@ -83,13 +85,18 @@ def refresh() -> Dict:
                 blocks = [{"title": e.get("summary", "Prep"), "start": _local(e["start"]["dateTime"]),
                            "end": _local(e["end"]["dateTime"])}
                           for e in ev if "dateTime" in e.get("start", {}) and e.get("status") != "cancelled"]
+                rv = google_api.events(MAIN_CAL, _rfc3339(n - dt.timedelta(days=14)), end, q=REVIEW_TITLE)
+                reviews = sorted({_local(e["start"]["dateTime"])[:10] for e in rv
+                                  if "dateTime" in e.get("start", {}) and e.get("status") != "cancelled"
+                                  and REVIEW_TITLE.lower() in (e.get("summary") or "").lower()})
                 try:  # free/busy only feeds the "open days" suggestions; never let it block the rest
                     busy = [{"start": _local(b["start"]), "end": _local(b["end"])}
                             for b in google_api.busy(MAIN_CAL, start, end)]
+                    status["busy_error"] = None
                 except Exception as e:
                     busy = []
                     status["busy_error"] = "%s: %s" % (type(e).__name__, str(e)[:300])
-                out.update(lines=lines, blocks=blocks, busy=busy, source="google")
+                out.update(lines=lines, blocks=blocks, busy=busy, reviews=reviews, source="google")
                 status.update(error=None, source="google")
             except Exception as e:
                 status["error"] = "%s: %s" % (type(e).__name__, str(e)[:300])
@@ -100,8 +107,15 @@ def refresh() -> Dict:
         else:
             with open(os.path.join(HERE, "tests", "doc_snapshot.md")) as f:
                 out.update(lines=f.read().split("\n"), blocks=_read_json(os.path.join(DATA, "sample_blocks.json"), []),
-                           busy=[], source="snapshot")
+                           busy=[], reviews=_read_json(os.path.join(DATA, "sample_reviews.json"), None), source="snapshot")
             status["source"] = "snapshot"
+        if slack.configured():
+            try:
+                out["slack_posts"] = slack.doc_posts()
+                status["slack_error"] = None
+            except Exception as e:
+                status["slack_error"] = "%s: %s" % (type(e).__name__, str(e)[:300])
+                out["slack_posts"] = (_read_json(CACHE, {}) or {}).get("slack_posts", [])
         _write_json(CACHE, out)
         status["last_refresh"] = out["fetched"]
         return out
@@ -130,41 +144,57 @@ def warmer() -> None:
         time.sleep(300)
 
 
-def progress() -> Dict:
-    return _read_json(PROGRESS, {})
-
-
-def set_stage(sermon_id: str, stage: str) -> None:
-    if stage not in plan.STAGES and stage != "auto":
-        raise ValueError("unknown stage")
-    p = progress()
-    if stage == "auto":
-        p.pop(sermon_id, None)
-    else:
-        p[sermon_id] = stage
-    _write_json(PROGRESS, p)
+def guest_reminders(doc: Dict, review_days, posts: Optional[List[Dict]], today: dt.date, horizon: int = 21) -> List[Dict]:
+    """Guest sermons whose review is coming: comment by the day before. The doc is the latest link the preacher
+    posted in #sermon-review in the 14 days before the review (or the doc's own link)."""
+    out = []
+    for s in doc["sermons"]:
+        day = plan.d(s["date"])
+        if s["danny"] or day < today:
+            continue
+        rv = plan.review_of(s, review_days)
+        if not rv["date"]:
+            continue
+        rvd = plan.d(rv["date"])
+        due = rvd - dt.timedelta(days=1)
+        if not (today <= rvd and (due - today).days <= horizon):
+            continue
+        link, posted = s.get("link"), None
+        lo = time.mktime((rvd - dt.timedelta(days=14)).timetuple())
+        hi = time.mktime((rvd + dt.timedelta(days=1)).timetuple())
+        for p in (posts or []):
+            if lo <= p["ts"] <= hi and people.matches(s["preacher"], p["email"], p["name"]):
+                link, posted = p["url"], dt.datetime.fromtimestamp(p["ts"]).date().isoformat()
+                break
+        name = people.first_name(s["preacher"]) if s["preacher"] else ""
+        out.append({"title": s["title"], "preacher": s["preacher"], "who": name, "date": s["date"], "link": link,
+                    "posted": posted, "slack": posts is not None, "review": rv["date"],
+                    "comment_by": due.isoformat(), "days": (due - today).days})
+    return out
 
 
 def build() -> Dict:
     c = cached()
     n = now()
     doc = preaching.parse(c["lines"], n.date())
-    prog = progress()
-    dl = plan.deadlines(doc, prog, n.date())
+    review_days = set(c["reviews"]) if c.get("reviews") is not None else None
+    dl = plan.deadlines(doc, n.date(), review_days)
     tl = plan.tasks(dl, n)
     sched = plan.plan_schedule(tl, c.get("blocks", []), n)
     short = [s for s in sched["status"] if not s["ok"]]
     sugg = plan.suggest_days(short, c.get("busy", []), c.get("blocks", []), n)
     for s in sched["status"]:
         s["suggest"] = sugg.get(s["key"], [])
-    guests = plan.guest_reminders(doc, n.date())
+    plan.attach_schedule(dl, sched)
+    guests = guest_reminders(doc, review_days, c.get("slack_posts"), n.date())
     sundays = []
     for s in doc["sermons"]:
         if plan.d(s["date"]) >= n.date() - dt.timedelta(days=7):
-            sundays.append(dict(s, stage=plan.stage_of(s, prog, n.date()) if s["danny"] else None))
+            sundays.append(dict(s, who=people.first_name(s["preacher"]),
+                                stage=plan.stage_of(s, n.date()) if s["danny"] else None))
     return {"now": n.isoformat(timespec="minutes"), "source": c.get("source"), "fetched": c.get("fetched"),
-            "sundays": sundays, "series": [{"name": x["name"], "start": x["start"]} for x in doc["series"]],
-            "mine": dl, "runway": sched["status"], "blocks": sched["blocks"],
-            "weeks": plan.weeks(sched["blocks"], sched["status"], n),
+            "sundays": sundays, "mine": dl, "series": plan.series_view(doc, dl, sched),
+            "blocks": sched["blocks"], "alerts": plan.alerts(dl, sched, n),
             "today": plan.today_view(sched, dl, guests, n), "guests": guests,
-            "short_count": len(short), "stages": plan.STAGE_LABEL}
+            "slack": {"configured": slack.configured(), "error": status.get("slack_error")},
+            "stages": plan.STAGE_LABEL}

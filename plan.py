@@ -1,26 +1,30 @@
-"""Deadlines, prep runway and today's work, from the parsed preaching doc and the Sermon Prep calendar.
+"""Deadlines, prep runway and today's work, from the parsed preaching doc and the calendars.
 
 Danny's rules (Nov 30, 2026):
 - Rough drafts of all his sermons in a series are written as one batch, due 14 days before the series starts.
-  Capacity in 6-hour prep days: 1 day = 2-3 drafts, 2 days = 3-4, 3 days = 4-5 (ROUGH_PER_DAY_FIRST / _NEXT).
-- Sermon review: Wednesday morning about 11 days before the Sunday. Team notes due the day before (Tuesday).
-  Guest preachers' sermons: remind Danny to comment by then.
-- Final draft: one sermon per prep day (a ~4 hour block), after its review, turned in Thursday noon before the Sunday.
-- Graphics and publish: a 3-4 hour block after the final draft, by the same Thursday. Done once the final is uploaded.
-- A prep block is any timed event on the Sermon Prep calendar. Blocks under MIN_BLOCK_HOURS are ignored.
+  Capacity in 6-hour prep days: 1 day = 2-3 drafts, 2 days = 3-4, 3 days = 4-5.
+- Sermon review: the weekly "Sermon Review" meeting (Wednesday 9-10 on his calendar) about 11 days before the
+  Sunday. A sermon not on a Sunday (Christmas Eve), or a Sunday with no review meeting on the calendar, is an
+  open question for Danny: is there a review?
+- Final draft: one 6-hour prep block per sermon (it includes graphics and publishing). It can't start before
+  that sermon's review. Turn in by the Thursday noon before the Sunday.
+- Prep blocks = timed events on the Sermon Prep calendar. 6-hour blocks are for drafting. Shorter blocks
+  (4 hours or so) are buffers: used only when a deadline would otherwise be missed, and then flagged so
+  Danny can extend that block.
+- Stage comes from the preaching doc: no link = not started; link with [DRAFT] = rough draft written;
+  link without [DRAFT] = final draft written. Past dates = preached.
+- Guest sermons: remind Danny to comment by the day before their review; the doc comes from #sermon-review.
 """
 import datetime as dt
-import math
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Set
 
 ROUGH_PER_DAY_FIRST = 2.5   # drafts in the first prep day of a batch (Danny: 2-3)
 ROUGH_PER_DAY_NEXT = 1.0    # each extra day adds about one (2 days 3-4, 3 days 4-5)
 DAY_HOURS = 6.0
-FINAL_HOURS = 4.0
-GRAPHICS_HOURS = 3.5
-MIN_BLOCK_HOURS = 2.5
-STAGES = ["not_started", "rough", "final", "done"]  # rough = rough draft written; final = final draft written; done = published
-STAGE_LABEL = {"not_started": "Not started", "rough": "Rough draft done", "final": "Final draft done", "done": "Done"}
+FULL_BLOCK = 5.5            # a block this long or longer is a drafting day; shorter ones are buffers
+MIN_BLOCK_HOURS = 2.5       # shorter than this doesn't count at all
+STAGE_LABEL = {"not_started": "Not started", "rough": "Rough draft done", "final": "Final draft done",
+               "preached": "Preached"}
 
 
 def d(s: str) -> dt.date:
@@ -37,33 +41,46 @@ def rough_days(n: int) -> int:
     return days
 
 
-def review_date(sunday: dt.date) -> dt.date:
-    x = sunday - dt.timedelta(days=11)
+def expected_review(day: dt.date) -> dt.date:
+    x = day - dt.timedelta(days=11)
     while x.weekday() != 2:  # Wednesday
         x -= dt.timedelta(days=1)
     return x
 
 
-def turn_in(sunday: dt.date) -> dt.datetime:
-    x = sunday - dt.timedelta(days=1)
-    while x.weekday() != 3:  # Thursday before
+def turn_in(day: dt.date) -> dt.datetime:
+    """Sunday sermons: noon the Thursday before. Other days (Christmas Eve): noon three days before."""
+    if day.weekday() != 6:
+        return dt.datetime.combine(day - dt.timedelta(days=3), dt.time(12, 0))
+    x = day - dt.timedelta(days=1)
+    while x.weekday() != 3:  # the Thursday before
         x -= dt.timedelta(days=1)
     return dt.datetime.combine(x, dt.time(12, 0))
 
 
-def stage_of(s: Dict, progress: Dict, today: dt.date) -> str:
-    """Stage from Danny's marks in the app; otherwise inferred: past = done, linked doc = rough draft written."""
-    if s["id"] in progress:
-        return progress[s["id"]]
+def stage_of(s: Dict, today: dt.date) -> str:
     if d(s["date"]) < today:
-        return "done"
-    if s.get("link"):
-        return "rough"
-    return "not_started"
+        return "preached"
+    if not s.get("link"):
+        return "not_started"
+    return "rough" if s.get("draft") else "final"
 
 
-def deadlines(doc: Dict, progress: Dict, today: dt.date) -> List[Dict]:
-    """Every Danny sermon from today on, with its dates and stage."""
+def review_of(s: Dict, review_days: Optional[Set[str]]) -> Dict:
+    """-> {"date": iso or None, "question": text or None}. review_days None = calendar not read (use the rule)."""
+    day = d(s["date"])
+    if day.weekday() != 6:
+        return {"date": None, "question": "%s is on a %s. Is there a sermon review for it?" % (
+            s["title"], day.strftime("%A"))}
+    rv = expected_review(day)
+    if review_days is not None and rv.isoformat() not in review_days:
+        return {"date": None, "question": "No Sermon Review meeting on the calendar for %s %d (the review for %s). Is there one?" % (
+            rv.strftime("%b"), rv.day, s["title"])}
+    return {"date": rv.isoformat(), "question": None}
+
+
+def deadlines(doc: Dict, today: dt.date, review_days: Optional[Set[str]]) -> List[Dict]:
+    """Every Danny sermon from today on, with its stage, review and dates."""
     out = []
     starts = {x["name"]: d(x["start"]) for x in doc["series"]}
     for s in doc["sermons"]:
@@ -71,31 +88,16 @@ def deadlines(doc: Dict, progress: Dict, today: dt.date) -> List[Dict]:
         if day < today or not s["danny"]:
             continue
         start = starts.get(s["series"], day)
-        rv = review_date(day)
-        out.append(dict(s, stage=stage_of(s, progress, today), stage_label=STAGE_LABEL[stage_of(s, progress, today)],
-                        series_start=start.isoformat(), rough_due=(start - dt.timedelta(days=14)).isoformat(),
-                        review=rv.isoformat(), notes_due=(rv - dt.timedelta(days=1)).isoformat(),
-                        turn_in=turn_in(day).isoformat()))
-    return out
-
-
-def guest_reminders(doc: Dict, today: dt.date, horizon: int = 21) -> List[Dict]:
-    out = []
-    for s in doc["sermons"]:
-        day = d(s["date"])
-        if s["danny"] or day < today:
-            continue
-        rv = review_date(day)
-        due = rv - dt.timedelta(days=1)
-        if today <= rv and (due - today).days <= horizon:
-            out.append({"title": s["title"], "preacher": s["preacher"], "date": s["date"], "link": s.get("link"),
-                        "review": rv.isoformat(), "comment_by": due.isoformat(), "days": (due - today).days})
+        rv = review_of(s, review_days)
+        st = stage_of(s, today)
+        out.append(dict(s, stage=st, stage_label=STAGE_LABEL[st], series_start=start.isoformat(),
+                        rough_due=(start - dt.timedelta(days=14)).isoformat(), review=rv["date"],
+                        review_question=rv["question"], turn_in=turn_in(day).isoformat()))
     return out
 
 
 def tasks(dl: List[Dict], now: dt.datetime) -> List[Dict]:
-    """Work still to do, each with hours, earliest start and due time."""
-    today = now.date()
+    """Work still to do: rough-draft batches per series, and one final draft per sermon."""
     out = []
     by_series: Dict[str, List[Dict]] = {}
     for s in dl:
@@ -104,37 +106,20 @@ def tasks(dl: List[Dict], now: dt.datetime) -> List[Dict]:
     for name, ss in by_series.items():
         n = len(ss)
         days = rough_days(n)
-        due = dt.datetime.combine(d(ss[0]["rough_due"]), dt.time(17, 0))
-        # if the batch is already past due, the real deadline is the first review
-        hard = dt.datetime.combine(min(d(x["review"]) for x in ss), dt.time(8, 0))
         out.append({"kind": "rough", "key": "rough:" + name, "series": name, "sermons": [x["id"] for x in ss],
-                    "label": "Rough drafts: %s (%d sermon%s)" % (name, n, "" if n == 1 else "s"),
-                    "hours": days * DAY_HOURS, "days": days, "start": now - dt.timedelta(hours=12), "due": due, "hard_due": hard,
-                    "after": None, "late": due < now})
+                    "label": "Rough drafts (%d sermon%s)" % (n, "" if n == 1 else "s"),
+                    "hours": days * DAY_HOURS, "days": days, "start": now - dt.timedelta(hours=12),
+                    "due": dt.datetime.combine(d(ss[0]["rough_due"]), dt.time(17, 0)), "after": None})
     for s in dl:
-        due = dt.datetime.fromisoformat(s["turn_in"])
-        rv = d(s["review"])
-        start = dt.datetime.combine(rv + dt.timedelta(days=1), dt.time(0, 0))
-        if s["stage"] in ("not_started", "rough"):
-            out.append({"kind": "final", "key": "final:" + s["id"], "sermon": s["id"],
-                        "label": "Final draft: " + s["title"], "hours": FINAL_HOURS, "start": max(start, now - dt.timedelta(hours=12)),
-                        "due": due, "hard_due": due,
-                        "after": ("rough:" + s["series"]) if s["stage"] == "not_started" and not s.get("special") else None})
-        if s["stage"] in ("not_started", "rough", "final"):
-            out.append({"kind": "graphics", "key": "graphics:" + s["id"], "sermon": s["id"],
-                        "label": "Graphics and publish: " + s["title"], "hours": GRAPHICS_HOURS,
-                        "start": max(start, now - dt.timedelta(hours=12)), "due": due + dt.timedelta(days=2),
-                        "hard_due": due + dt.timedelta(days=2),
-                        "after": "final:" + s["id"] if s["stage"] != "final" else None})
-    return out
-
-
-def _usable(blocks: List[Dict], now: dt.datetime) -> List[Dict]:
-    out = []
-    for b in sorted(blocks, key=lambda x: x["start"]):
-        bs, be = dt.datetime.fromisoformat(b["start"]), dt.datetime.fromisoformat(b["end"])
-        if be >= now and (be - bs).total_seconds() / 3600 >= MIN_BLOCK_HOURS:
-            out.append(b)
+        if s["stage"] not in ("not_started", "rough"):
+            continue
+        day = d(s["date"])
+        first = d(s["review"]) + dt.timedelta(days=1) if s["review"] else day - dt.timedelta(days=11)
+        out.append({"kind": "final", "key": "final:" + s["id"], "series": s["series"], "sermons": [s["id"]],
+                    "label": "Final draft: " + s["title"], "hours": DAY_HOURS,
+                    "start": max(dt.datetime.combine(first, dt.time(0, 0)), now - dt.timedelta(hours=12)),
+                    "due": dt.datetime.fromisoformat(s["turn_in"]),
+                    "after": ("rough:" + s["series"]) if s["stage"] == "not_started" and not s.get("special") else None})
     return out
 
 
@@ -142,31 +127,83 @@ def _hours(b: Dict) -> float:
     return (dt.datetime.fromisoformat(b["end"]) - dt.datetime.fromisoformat(b["start"])).total_seconds() / 3600
 
 
+def schedule(task_list: List[Dict], blocks: List[Dict], now: dt.datetime,
+             reserved: Optional[Dict[str, str]] = None, buffers_for: Optional[Set[str]] = None) -> Dict:
+    """Earliest-deadline-first: each prep block goes to one task. Full blocks (6 h) only, except tasks in
+    buffers_for may also use shorter buffer blocks. Blocks in `reserved` go to the rough-draft batch they're
+    held for; a batch with reserved blocks takes no other full blocks."""
+    reserved = reserved or {}
+    buffers_for = buffers_for or set()
+    held = set(reserved.values())
+    rem = {t["key"]: t["hours"] for t in task_list}
+    done_at: Dict[str, dt.datetime] = {}
+    used: Dict[str, List[Dict]] = {t["key"]: [] for t in task_list}
+    assigned = []
+    for b in sorted(blocks, key=lambda x: x["start"]):
+        bs, be = dt.datetime.fromisoformat(b["start"]), dt.datetime.fromisoformat(b["end"])
+        hrs = _hours(b)
+        if be < now or hrs < MIN_BLOCK_HOURS:
+            continue
+        buffer = hrs < FULL_BLOCK
+        mine = reserved.get(b["start"])
+        ok = []
+        for t in task_list:
+            if rem[t["key"]] <= 0.01 or be <= t["start"]:
+                continue
+            if buffer and t["key"] not in buffers_for:
+                continue
+            if not buffer and mine and rem.get(mine, 0) > 0.01 and t["key"] != mine:
+                continue
+            if not buffer and t["key"] in held and t["key"] != mine:
+                continue
+            if t["after"] and t["after"] in rem and (rem[t["after"]] > 0.01 or done_at.get(t["after"], bs) > bs):
+                continue
+            ok.append(t)
+        entry = dict(b, hours=round(hrs, 1), buffer=buffer, task=None, label=None)
+        if ok:
+            t = min(ok, key=lambda x: (x["due"], 0 if x["kind"] == "rough" else 1))
+            rem[t["key"]] -= hrs if t["kind"] == "rough" else t["hours"]
+            if rem[t["key"]] <= 0.01:
+                done_at[t["key"]] = be
+            used[t["key"]].append(entry)
+            entry.update(task=t["key"], label=t["label"], kind=t["kind"], series=t["series"], late=be > t["due"],
+                         short_block=buffer)
+        assigned.append(entry)
+    status = []
+    for t in task_list:
+        fin = done_at.get(t["key"])
+        status.append({"key": t["key"], "label": t["label"], "kind": t["kind"], "series": t["series"],
+                       "sermons": t["sermons"], "due": t["due"].isoformat(), "start": t["start"].isoformat(timespec="minutes"),
+                       "hours": t["hours"], "short_hours": round(max(0.0, rem[t["key"]]), 1),
+                       "finished": fin.isoformat() if fin else None, "ok": fin is not None and fin <= t["due"],
+                       "uses_buffer": any(x["buffer"] for x in used[t["key"]]),
+                       "blocks": [x["start"] for x in used[t["key"]]]})
+    status.sort(key=lambda x: x["due"])
+    return {"blocks": assigned, "status": status}
+
+
 def _score(res: Dict) -> tuple:
-    short = sum(s["short_hours"] for s in res["status"])
-    late = sum(1 for s in res["status"] if not s["ok"])
-    return (round(short, 1), late)
+    return (round(sum(s["short_hours"] for s in res["status"]), 1), sum(1 for s in res["status"] if not s["ok"]))
 
 
 def plan_schedule(task_list: List[Dict], blocks: List[Dict], now: dt.datetime) -> Dict:
-    """Danny batches a series' rough drafts into one week or consecutive prep days. For each rough-draft
-    batch (earliest due first), try the 7-day windows before it's due, latest first, and reserve the blocks
-    in the first window that covers it without making any other deadline worse. Falls back to plain
-    earliest-deadline-first when no window works."""
-    usable = _usable(blocks, now)
+    """1. For each rough-draft batch (earliest due first) try the 7-day windows before it's due, latest first,
+    and hold the full blocks of the first window that covers it without making another deadline worse.
+    2. Anything still not covered may use buffer blocks; those show in red."""
+    full = [b for b in sorted(blocks, key=lambda x: x["start"])
+            if dt.datetime.fromisoformat(b["end"]) >= now and _hours(b) >= FULL_BLOCK]
     reserved: Dict[str, str] = {}
     best = schedule(task_list, blocks, now, reserved)
     for t in sorted([t for t in task_list if t["kind"] == "rough"], key=lambda x: x["due"]):
         need = t["hours"] * 0.9
-        cand = [b for b in usable if b["start"] not in reserved and dt.datetime.fromisoformat(b["end"]) <= t["due"]]
+        cand = [b for b in full if b["start"] not in reserved and dt.datetime.fromisoformat(b["end"]) <= t["due"]]
         if not cand:
             continue
-        last = dt.datetime.fromisoformat(cand[-1]["start"]).date()
-        first = max(now.date(), dt.datetime.fromisoformat(cand[0]["start"]).date())
+        last = d(cand[-1]["start"])
+        first = max(now.date(), d(cand[0]["start"]))
         day = last - dt.timedelta(days=6)
-        choice = None
         while day >= first - dt.timedelta(days=6):
-            win = [b for b in cand if day <= dt.datetime.fromisoformat(b["start"]).date() <= day + dt.timedelta(days=6)]
+            win = [b for b in cand if day <= d(b["start"]) <= day + dt.timedelta(days=6)]
             pick, got = [], 0.0
             for b in reversed(win):
                 if got >= need:
@@ -177,80 +214,20 @@ def plan_schedule(task_list: List[Dict], blocks: List[Dict], now: dt.datetime) -
                 trial = dict(reserved, **{b["start"]: t["key"] for b in pick})
                 res = schedule(task_list, blocks, now, trial)
                 if _score(res) <= _score(best):
-                    choice, best = trial, res
+                    reserved, best = trial, res
                     break
             day -= dt.timedelta(days=1)
-        if choice:
-            reserved = choice
+    short = {s["key"] for s in best["status"] if not s["ok"]}
+    if short:
+        res = schedule(task_list, blocks, now, reserved, buffers_for=short)
+        if _score(res) <= _score(best):
+            best = res
     return best
 
 
-def schedule(task_list: List[Dict], blocks: List[Dict], now: dt.datetime, reserved: Optional[Dict[str, str]] = None) -> Dict:
-    """Earliest-deadline-first: each prep block goes to one task. Blocks in `reserved` go to the rough-draft
-    batch they're held for; a batch with reserved blocks takes no others. Returns assignments and shortfalls."""
-    reserved = reserved or {}
-    held = set(reserved.values())
-    rem = {t["key"]: t["hours"] for t in task_list}
-    done_at: Dict[str, dt.datetime] = {}
-    by_key = {t["key"]: t for t in task_list}
-    assigned = []
-    for b in sorted(blocks, key=lambda x: x["start"]):
-        bs, be = dt.datetime.fromisoformat(b["start"]), dt.datetime.fromisoformat(b["end"])
-        hrs = (be - bs).total_seconds() / 3600
-        if be < now or hrs < MIN_BLOCK_HOURS:
-            continue
-        ok = []
-        mine = reserved.get(b["start"])
-        for t in task_list:
-            if mine and rem.get(mine, 0) > 0.01 and t["key"] != mine:
-                continue
-            if t["key"] in held and t["key"] != mine:
-                continue
-            if rem[t["key"]] <= 0.01 or be <= t["start"]:
-                continue
-            if t["after"] and t["after"] in rem and (rem[t["after"]] > 0.01 or done_at.get(t["after"], bs) > bs):
-                continue
-            if t["kind"] == "final" and hrs < FINAL_HOURS - 1:
-                continue
-            ok.append(t)
-        if not ok:
-            assigned.append(dict(b, hours=round(hrs, 1), task=None, label="Open: get ahead (devotional notes, study)"))
-            continue
-        t = min(ok, key=lambda x: (x["due"], {"rough": 0, "final": 1, "graphics": 2}[x["kind"]]))
-        rem[t["key"]] -= hrs if t["kind"] == "rough" else t["hours"]
-        if rem[t["key"]] <= 0.01:
-            done_at[t["key"]] = be
-        assigned.append(dict(b, hours=round(hrs, 1), task=t["key"], label=t["label"], kind=t["kind"],
-                             late=be > t["due"]))
-    status = []
-    for t in task_list:
-        fin = done_at.get(t["key"])
-        short = max(0.0, rem[t["key"]])
-        ok = fin is not None and fin <= t["due"]
-        status.append({"key": t["key"], "label": t["label"], "kind": t["kind"], "due": t["due"].isoformat(),
-                       "hours": t["hours"], "short_hours": round(short, 1), "finished": fin.isoformat() if fin else None,
-                       "start": t["start"].isoformat(timespec="minutes"), "ok": ok, "late_but_done": fin is not None and fin > t["due"], "already_late": t.get("late", False),
-                       "sermons": t.get("sermons") or ([t["sermon"]] if t.get("sermon") else [])})
-    status.sort(key=lambda x: x["due"])
-    return {"blocks": assigned, "status": status}
-
-
-def weeks(blocks: List[Dict], status: List[Dict], now: dt.datetime, n: int = 16) -> List[Dict]:
-    """Prep hours on the calendar vs hours of work due, per week (Mon-Sun)."""
-    monday = (now - dt.timedelta(days=now.weekday())).date()
-    out = []
-    for i in range(n):
-        ws = monday + dt.timedelta(weeks=i)
-        we = ws + dt.timedelta(days=7)
-        have = sum(b["hours"] for b in blocks if ws <= d(b["start"]) < we)
-        need = sum(s["hours"] for s in status if ws <= d(s["due"]) < we)
-        out.append({"week": ws.isoformat(), "prep_hours": round(have, 1), "due_hours": round(need, 1)})
-    return out
-
-
-def suggest_days(short: List[Dict], busy: List[Dict], blocks: List[Dict], now: dt.datetime, limit: int = 4) -> Dict[str, List[str]]:
-    """For each short task: Mondays, Wednesdays and Thursdays before its due date with no prep block and
-    under an hour busy between 9 and 3 (from the main calendar's free/busy)."""
+def suggest_days(short: List[Dict], busy: List[Dict], blocks: List[Dict], now: dt.datetime, limit: int = 3) -> Dict[str, List[str]]:
+    """For each uncovered task: Mondays, Wednesdays and Thursdays in its window with no prep block and under an
+    hour busy between 9 and 3 on the main calendar."""
     taken = {b["start"][:10] for b in blocks}
     out = {}
     for s in short:
@@ -273,18 +250,67 @@ def suggest_days(short: List[Dict], busy: List[Dict], blocks: List[Dict], now: d
     return out
 
 
+def series_view(doc: Dict, dl: List[Dict], sched: Dict) -> List[Dict]:
+    """Runway, one series at a time: the rough-draft batch and each final draft, covered or not."""
+    by_key = {s["key"]: s for s in sched["status"]}
+    out = []
+    for x in doc["series"]:
+        mine = [s for s in dl if s["series"] == x["name"]]
+        if not mine:
+            continue
+        items = [{"sermon": s, "final": by_key.get("final:" + s["id"])} for s in mine]
+        out.append({"name": x["name"], "start": x["start"], "rough": by_key.get("rough:" + x["name"]),
+                    "rough_due": mine[0]["rough_due"], "items": items})
+    return out
+
+
+def attach_schedule(dl: List[Dict], sched: Dict) -> None:
+    """Each sermon gets the blocks its rough draft and final draft are scheduled in."""
+    by_key = {s["key"]: s for s in sched["status"]}
+    for s in dl:
+        r = by_key.get("rough:" + s["series"]) if s["stage"] == "not_started" and not s.get("special") else None
+        f = by_key.get("final:" + s["id"])
+        s["rough_blocks"] = r["blocks"] if r else []
+        s["rough_ok"] = r["ok"] if r else None
+        s["final_blocks"] = f["blocks"] if f else []
+        s["final_ok"] = f["ok"] if f else None
+        s["final_buffer"] = f["uses_buffer"] if f else False
+
+
+def alerts(dl: List[Dict], sched: Dict, now: dt.datetime) -> List[Dict]:
+    """Red items for the top of Today: overdue turn-ins, uncovered deadlines, buffer blocks that need extending,
+    and open review questions."""
+    out = []
+    for s in dl:
+        ti = d(s["turn_in"])
+        if s["stage"] in ("not_started", "rough") and now.date() >= ti:
+            out.append({"level": "urgent", "text": "Final draft of %s %s (turn in %s %d)." % (
+                s["title"], "is due today" if now.date() == ti else "is past due", ti.strftime("%a %b"), ti.day),
+                "link": "#mine"})
+    short = [s for s in sched["status"] if not s["ok"]]
+    if short:
+        out.append({"level": "warn", "text": "%d deadline%s not covered by prep blocks." % (
+            len(short), " is" if len(short) == 1 else "s are"), "link": "#runway"})
+    for b in sched["blocks"]:
+        if b.get("short_block") and b.get("task"):
+            bd = d(b["start"])
+            out.append({"level": "warn", "text": "%s needs the %g-hour block on %s %d. Extend it to 6 hours." % (
+                b["label"], b["hours"], bd.strftime("%a %b"), bd.day), "link": "#runway"})
+    for s in dl:
+        if s.get("review_question"):
+            out.append({"level": "question", "text": s["review_question"], "link": "#mine"})
+    return out
+
+
 def today_view(sched: Dict, dl: List[Dict], guests: List[Dict], now: dt.datetime) -> Dict:
     today = now.date()
+    by_id = {s["id"]: s for s in dl}
     todays = [b for b in sched["blocks"] if d(b["start"]) == today]
     upcoming = [b for b in sched["blocks"] if d(b["start"]) > today][:5]
-    by_id = {s["id"]: s for s in dl}
+    stat = {s["key"]: s for s in sched["status"]}
     for b in todays + upcoming:
-        key = b.get("task") or ""
-        ids = []
-        for st in sched["status"]:
-            if st["key"] == key:
-                ids = st["sermons"]
-        b["sermon_list"] = [by_id[i] for i in ids if i in by_id]
-    reviews = [s for s in dl if today <= d(s["review"]) <= today + dt.timedelta(days=9)]
+        st = stat.get(b.get("task") or "")
+        b["sermon_list"] = [by_id[i] for i in (st["sermons"] if st else []) if i in by_id]
+    reviews = [s for s in dl if s["review"] and today <= d(s["review"]) <= today + dt.timedelta(days=9)]
     return {"date": today.isoformat(), "blocks_today": todays, "next_blocks": upcoming,
-            "guest_comments": [g for g in guests if g["days"] <= 3], "reviews": reviews}
+            "guest_comments": [g for g in guests if g["days"] <= 6], "reviews": reviews}

@@ -116,10 +116,12 @@ def document(doc_id: str) -> Dict:
 CAL = "https://www.googleapis.com/calendar/v3"
 
 
-def events(calendar_id: str, start: str, end: str) -> List[Dict]:
+def events(calendar_id: str, start: str, end: str, q: Optional[str] = None) -> List[Dict]:
     out, page = [], None
     while True:
         p = {"timeMin": start, "timeMax": end, "singleEvents": "true", "orderBy": "startTime", "maxResults": 250}
+        if q:
+            p["q"] = q
         if page:
             p["pageToken"] = page
         data = get(CAL + "/calendars/%s/events" % urllib.parse.quote(calendar_id), p)

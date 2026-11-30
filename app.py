@@ -3,7 +3,6 @@
 Endpoints
   GET  /                the page (static/index.html)
   GET  /api/data        Sundays, Danny's sermons with deadlines, prep runway, today's work
-  POST /api/stage       {"id": sermon id, "stage": not_started|rough|final|done|auto}
   POST /api/refresh     re-read the preaching doc and calendars now
   GET  /api/status      what the server is doing (no secrets)
   GET  /auth/google     start the Google sign-in (danny@3crosses.church)
@@ -31,7 +30,7 @@ def _load_env(path: str) -> None:
 
 _load_env(os.path.join(HERE, ".env"))
 
-from fastapi import Body, FastAPI, Request  # noqa: E402
+from fastapi import FastAPI, Request  # noqa: E402
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse  # noqa: E402
 from starlette.concurrency import run_in_threadpool  # noqa: E402
 
@@ -72,12 +71,6 @@ def api_data() -> JSONResponse:
     out["google"] = {"configured": google_api.configured(), "connected": google_api.connected(),
                      "account": google_api.account(), "error": data.status.get("error")}
     return JSONResponse(out)
-
-
-@app.post("/api/stage")
-def api_stage(body: Dict = Body(...)) -> JSONResponse:
-    data.set_stage(str(body.get("id", "")), str(body.get("stage", "")))
-    return api_data()
 
 
 @app.post("/api/refresh")
