@@ -1,28 +1,28 @@
 """Who the preacher tags in the preaching doc mean, and how to spot their #sermon-review posts.
 
 Tag -> name and church email (Slack posts are matched by email, then by first name).
-Add people here as new names show up in the doc.
+The list lives in speakers.json; add people and spellings there as new names show up in the doc.
 """
+import json
+import os
 from typing import Dict, Optional
 
-PEOPLE = {
-    "ap": {"name": "Austin Payne", "email": "ap@3crosses.church"},
-    "austin": {"name": "Austin Payne", "email": "ap@3crosses.church"},
-    "lv": {"name": "Larry Vold", "email": "larry@3crosses.church"},
-    "larry": {"name": "Larry Vold", "email": "larry@3crosses.church"},
-    "pattie": {"name": "Pattie Krohn", "email": "pattie@3crosses.church"},
-    "ryan": {"name": "Ryan Suzuki", "email": "ryan@3crosses.church"},
-    "lauren": {"name": "Lauren Korbas", "email": "lauren@3crosses.church"},
-    "aj": {"name": "AJ Vanegas", "email": "aj@3crosses.church"},
-    "nash": {"name": "Nash Manker", "email": "nash@3crosses.church"},
-    "paige": {"name": "Paige", "email": "paige@3crosses.church"},
-    "danny": {"name": "Danny Strange", "email": "danny@3crosses.church"},
-    "ds": {"name": "Danny Strange", "email": "danny@3crosses.church"},
-}
+_HERE = os.path.dirname(os.path.abspath(__file__))
+SPEAKERS = json.load(open(os.path.join(_HERE, "speakers.json")))
+BY_ID = {x["id"]: x for x in SPEAKERS["speakers"]}
+# alias (lowercase) -> speaker. speakers.json is the one speaker list (Danny confirmed it Nov 30, 2026).
+PEOPLE = {a.strip().lower(): x for x in SPEAKERS["speakers"] for a in x["aliases"]}
 
 
-def person(tag: str) -> Optional[Dict]:
-    return PEOPLE.get((tag or "").strip().lower())
+def person(tag: str, date: str = "") -> Optional[Dict]:
+    """The speaker a doc tag means. date (YYYY-MM-DD) applies speakers.json date_overrides
+    (e.g. "Austin" on Aug 28, 2022 is Austin Foxworthy, not Austin Payne)."""
+    t = (tag or "").strip()
+    over = SPEAKERS.get("date_overrides", {}).get(date or "", {})
+    for k, sid in over.items():
+        if k.lower() == t.lower():
+            return BY_ID.get(sid)
+    return PEOPLE.get(t.lower())
 
 
 def first_name(tag: str) -> str:

@@ -1,0 +1,45 @@
+{
+  "_about": "Everyone who has preached at 3Crosses per the Upcoming Preaching Series doc, 2021 on. Confirmed by Danny, Nov 30, 2026. aliases = every way the doc writes the name (matched case-insensitively). date_overrides = a Sunday where an alias means someone else.",
+  "speakers": [
+    {"id": "danny-strange", "name": "Danny Strange", "kind": "staff", "email": "danny@3crosses.church", "aliases": ["Danny", "DS", "Danny Strange"]},
+    {"id": "austin-payne", "name": "Austin Payne", "kind": "staff", "email": "ap@3crosses.church", "aliases": ["AP", "Payne", "Austin Payne", "Austin P", "Austin"]},
+    {"id": "larry-vold", "name": "Larry Vold", "kind": "staff", "email": "larry@3crosses.church", "aliases": ["Larry", "LV", "Larry Vold"]},
+    {"id": "ryan-suzuki", "name": "Ryan Suzuki", "kind": "staff", "email": "ryan@3crosses.church", "aliases": ["Ryan", "Ryan Suzuki"]},
+    {"id": "pattie-krohn", "name": "Pattie Krohn", "kind": "staff", "email": "pattie@3crosses.church", "aliases": ["Pattie", "Pattie Krohn"]},
+    {"id": "lauren-korbas", "name": "Lauren Korbas", "kind": "staff", "email": "lauren@3crosses.church", "aliases": ["Lauren", "Lauren Korbas"]},
+    {"id": "aj-vanegas", "name": "AJ Vanegas", "kind": "staff", "email": "aj@3crosses.church", "aliases": ["AJ", "AJ Vanegas"]},
+    {"id": "nash-manker", "name": "Nash Manker", "kind": "staff", "email": "nash@3crosses.church", "aliases": ["Nash", "Nash Manker"]},
+    {"id": "paige-payne", "name": "Paige Payne", "kind": "staff", "email": "paige@3crosses.church", "aliases": ["Paige", "Paige Payne"]},
+    {"id": "charles-homer", "name": "Charles Homer", "kind": "staff", "email": "charles@3crosses.church", "aliases": ["Charles", "Charles Homer"]},
+    {"id": "miguel-ramirez", "name": "Miguel Ramirez", "kind": "staff", "email": "", "aliases": ["Miguel", "Miguel Ramirez"]},
+    {"id": "randy-odom", "name": "Randy Odom", "kind": "staff", "email": "", "aliases": ["Randy", "Randy Odom"]},
+    {"id": "max-critchfield", "name": "Max Critchfield", "kind": "staff", "email": "", "aliases": ["Max", "Pastor Max", "Max Critchfield"]},
+    {"id": "buzz-hannon", "name": "Buzz Hannon", "kind": "staff", "email": "", "aliases": ["Buz", "Buzz", "Buzz Hannon"]},
+    {"id": "austin-foxworthy", "name": "Austin Foxworthy", "kind": "guest", "email": "", "aliases": ["Austin Foxworthy"]},
+    {"id": "jay-kim", "name": "Jay Kim", "kind": "guest", "email": "", "aliases": ["Jay Kim", "Guest Speaker: Jay Kim"]},
+    {"id": "eric-yata", "name": "Eric Yata", "kind": "guest", "email": "", "aliases": ["Eric Yata"]},
+    {"id": "justin-redemer", "name": "Justin Redemer", "kind": "guest", "email": "", "aliases": ["Justin Redemer"]},
+    {"id": "shodankeh-johnson", "name": "Shodankeh Johnson", "kind": "guest", "email": "", "aliases": ["Shodankeh Johnson"]},
+    {"id": "ian-pitter", "name": "Ian Pitter", "kind": "guest", "email": "", "aliases": ["Ian Pitter"]},
+    {"id": "dave-runyon", "name": "Dave Runyon", "kind": "guest", "email": "", "aliases": ["Dave Runyon"]},
+    {"id": "pat-gelsinger", "name": "Pat Gelsinger", "kind": "guest", "email": "", "aliases": ["Pat Gelsinger", "Pat Gelsinger, Intel"]},
+    {"id": "james-westbrook", "name": "James Westbrook", "kind": "guest", "email": "", "aliases": ["James Westbrook"]},
+    {"id": "mark-teyler", "name": "Mark Teyler", "kind": "guest", "email": "", "aliases": ["Mark Teyler"]},
+    {"id": "jason-wigand", "name": "Jason Wigand", "kind": "guest", "email": "", "aliases": ["Jason Wigand"]},
+    {"id": "jeff-frazier", "name": "Jeff Frazier", "kind": "guest", "email": "", "aliases": ["Jeff Frazier"]},
+    {"id": "ray-hudson", "name": "Ray Hudson", "kind": "guest", "email": "", "aliases": ["Ray Hudson", "Raymond Hudson"]}
+  ],
+  "date_overrides": {
+    "2022-08-28": {"Austin": "austin-foxworthy"}
+  },
+  "unknown": {
+    "2021-09-19": "Doc says \"Danny Gone at Wedding\"",
+    "2024-08-11": "Doc says \"CNL\"",
+    "2024-08-18": "Blank",
+    "2025-11-30": "Doc says \"ADVENT: JOY\"",
+    "2025-12-07": "Doc says \"ADVENT: PEACE\"",
+    "2025-12-14": "Doc says \"ADVENT: LOVE\"",
+    "2025-12-21": "Doc says \"ADVENT: HOPE\"",
+    "2025-12-24": "Doc says \"ADVENT: CHRIST\""
+  }
+}
