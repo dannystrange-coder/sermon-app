@@ -327,6 +327,41 @@ async function saveNote(idx) {
   const p = plan(); const text = $("#note" + idx).value;
   DV = await api("/api/devotional/note", {name: p.name, idx, text}); dvOpen = null; render();
 }
+let dvMode = null, dvMsg = "";
+async function dvPost(path, body) {
+  try { DV = await api(path, body); dvMsg = DV.message || ""; dvMode = null; }
+  catch (e) { alert(e.message.replace(/^\d+ /, "").replace(/^\{"error":"(.*)"\}$/, "$1")); }
+  render();
+}
+async function saveSunday(i) {
+  const p = plan(), v = id => $("#" + id + i).value.trim();
+  await dvPost("/api/devotional/sunday", {name: p.name, idx: i, title: v("st"), passage: v("sp"), preacher: v("sr"),
+    labels: v("sl").split(",").map(x => x.trim()).filter(Boolean)});
+}
+async function doSplit(i) {
+  const p = plan(), v = id => $("#" + id + i).value.trim();
+  if (!v("p1") || !v("p2")) { alert("Give both parts a passage."); return; }
+  await dvPost("/api/devotional/split", {name: p.name, idx: i, first: {title: v("t1"), passage: v("p1")}, second: {title: v("t2"), passage: v("p2")}});
+}
+async function doCombine(i) {
+  const p = plan(), x = p.items[i];
+  const nx = p.items.slice(i + 1).find(y => y.kind === "entry" && y.passage && !y.standalone);
+  if (!nx) { alert("There's no passage after this one to combine with."); return; }
+  if (!confirm("Combine " + x.passage + " and " + nx.passage + " into one Sunday (" + short(x.date) + ")? The passages after them move up a week.")) return;
+  await dvPost("/api/devotional/combine", {name: p.name, idx: i});
+}
+function sundayTools(x, i) {
+  const f = (id, val, lab) => '<div class="small mute" style="margin:4px 0 2px">' + lab + '</div><input id="' + id + i + '" class="inp" value="' + esc(val || "") + '" style="margin-bottom:4px">';
+  if (dvMode === "edit") return '<div class="card" style="margin:10px 0 0;padding:10px"><b>Edit Sunday</b><div style="margin-top:8px">' +
+    f("st", x.title, "Title") + f("sp", x.passage, "Passage") + f("sl", x.labels.join(", "), "Labels") + f("sr", x.preacher, "Preacher") +
+    '</div><button class="btn" onclick="saveSunday(' + i + ')">Save</button> <button class="lnk" onclick="dvMode=null;render()">Cancel</button></div>';
+  if (dvMode === "split") return '<div class="card" style="margin:10px 0 0;padding:10px"><b>Split ' + esc(x.passage) + '</b>' +
+    '<div style="margin:8px 0 0"><b class="small">' + short(x.date) + '</b></div>' + f("t1", x.title, "Title") + f("p1", x.passage, "Passage") +
+    '<div style="margin:8px 0 0"><b class="small">Next Sunday</b></div>' + f("t2", "", "Title") + f("p2", "", "Passage") + '<div style="height:8px"></div>' +
+    '<button class="btn" onclick="doSplit(' + i + ')">Split</button> <button class="lnk" onclick="dvMode=null;render()">Cancel</button></div>';
+  return '<div class="row" style="gap:6px;margin-top:10px;flex-wrap:wrap"><button class="chip" onclick="dvMode=\'edit\';render()">Edit</button>' +
+    (x.passage && !x.standalone ? '<button class="chip" onclick="dvMode=\'split\';render()">Split</button><button class="chip" onclick="doCombine(' + i + ')">Combine with next</button>' : '') + '</div>';
+}
 async function sendChat() {
   const p = plan(), box = $("#dvmsg"), message = box.value.trim();
   if (!message || dvBusy) return;
@@ -387,7 +422,7 @@ function publishPage(p, i) {
 
 function planForm(p) {
   return '<div class="card"><h2>' + (p ? "Edit plan" : "Set up a book") + '</h2>' +
-    '<p class="small mute">One Sunday per line: Apr 18: His Authority (1:16–28). Labels go in parentheses after the date: May 30 (Memorial Day): 3:20–35. Another preacher goes in brackets: Jun 6: 4:1–20 [AP]. A line without a date starts a series. Add \u201c- standalone\u201d after a Sunday to make it a standalone: Aug 22: Title (1:1–5) - standalone. Notes stay with their passage.</p>' +
+    '<p class="small mute">One Sunday per line: Apr 18: His Authority (1:16–28). Labels go in parentheses after the date: May 30 (Memorial Day): 3:20–35. Another preacher goes in brackets: Jun 6: 4:1–20 [AP]. A line without a date starts a series. Add \u201c- standalone\u201d after a Sunday to make it a standalone: Aug 22: Title (1:1–5) - standalone.</p>' +
     '<input id="dvname" class="inp" value="' + esc(p ? p.name : "Mark") + '" placeholder="Book">' +
     '<textarea id="dvplan" class="inp mono" rows="22">' + esc(p ? p.text : "") + '</textarea>' +
     '<p><button class="btn" onclick="savePlan()">Save plan</button> <a class="lnk" href="#devotional">Cancel</a></p></div>';
@@ -401,10 +436,11 @@ function pDevotional() {
   const items = p.items, sundays = items.filter(x => x.kind === "entry" && x.passage), done = sundays.filter(x => x.note).length;
   const next = items.findIndex(x => x.kind === "entry" && x.passage && !x.note);
   const ref = x => p.name + " " + x.passage;
-  let h = '<div class="row" style="margin:4px 4px 10px"><div class="grow"><span class="series" style="margin:0">' + esc(p.name) + '</span> <span class="mute small">' + done + ' of ' + sundays.length + ' passages</span></div><a class="lnk" href="#devotional/edit">Edit plan</a></div>';
+  let h = dvMsg ? '<div class="card" style="padding:10px 12px"><div class="row"><span class="grow small">' + esc(dvMsg) + '</span><button class="lnk" onclick="dvMsg=\'\';render()">OK</button></div></div>' : '';
+  h += '<div class="row" style="margin:4px 4px 10px"><div class="grow"><span class="series" style="margin:0">' + esc(p.name) + '</span> <span class="mute small">' + done + ' of ' + sundays.length + ' passages</span></div><a class="lnk" href="#devotional/edit">Edit plan</a></div>';
   const editor = (x, i) => '<div class="links" style="margin-bottom:8px"><a href="' + niv(ref(x)) + '" target="_blank">Read ' + esc(ref(x)) + ' (NIV)</a></div>' +
     '<textarea id="note' + i + '" class="inp" rows="9" placeholder="Your thoughts">' + esc(x.note) + '</textarea>' +
-    '<p style="margin:8px 0 0"><button class="btn" onclick="saveNote(' + i + ')">Save</button>' + (dvOpen === i ? ' <button class="lnk" onclick="dvOpen=null;render()">Close</button>' : '') + '</p>';
+    '<p style="margin:8px 0 0"><button class="btn" onclick="saveNote(' + i + ')">Save</button>' + (dvOpen === i ? ' <button class="lnk" onclick="dvOpen=null;dvMode=null;render()">Close</button>' : '') + '</p>' + sundayTools(x, i);
   if (next >= 0 && dvOpen === null) {
     const x = items[next];
     h += '<div class="card now"><div class="when">Next passage · ' + fmt(x.date) + '</div><div class="big">' + esc(x.title || ref(x)) + '</div>' + (x.title ? '<div class="small mute" style="margin:-4px 0 8px">' + esc(ref(x)) + '</div>' : '') + editor(x, next) + '</div>';
@@ -429,7 +465,7 @@ function pDevotional() {
       (x.title ? '<button class="chip" onclick="event.stopPropagation();readyStandalone(' + i + ')">Publish</button>' : '');
     const main = x.title ? esc(x.title) + (x.passage ? ' <span class="mute">' + esc(x.passage) + '</span>' : '') : (x.passage ? esc(ref(x)) : '<span class="mute">No sermon set</span>');
     if (dvOpen === i) { h += '<div><div class="small mute">' + fmt(x.date) + lab + '</div><div style="margin:2px 0 8px"><b>' + main + '</b></div>' + editor(x, i) + '</div>'; return; }
-    h += '<div onclick="dvOpen=' + i + ';render()" style="cursor:pointer' + (x.passage ? '' : ';opacity:.6') + '"><div class="row"><span class="small mute grow">' + fmt(x.date) + lab + '</span>' + sact + (x.note ? '<span class="pill ok">✓</span>' : '') + '</div><div>' + main + '</div>' + (x.note ? '<div class="small mute clamp">' + esc(x.note) + '</div>' : '') + '</div>';
+    h += '<div onclick="dvOpen=' + i + ';dvMode=null;render()" style="cursor:pointer' + (x.passage ? '' : ';opacity:.6') + '"><div class="row"><span class="small mute grow">' + fmt(x.date) + lab + '</span>' + sact + (x.note ? '<span class="pill ok">✓</span>' : '') + '</div><div>' + main + '</div>' + (x.note ? '<div class="small mute clamp">' + esc(x.note) + '</div>' : '') + '</div>';
   });
   if (open) h += '</div></div>';
   if ((p.loose_notes || []).length) {

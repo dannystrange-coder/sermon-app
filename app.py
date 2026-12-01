@@ -8,6 +8,9 @@ Endpoints
   GET  /api/devotional  books with passage outlines, notes and the series-planning conversation
   POST /api/devotional/plan    {"name", "text"}   set or replace a book's dated plan (keeps notes)
   POST /api/devotional/note    {"name", "idx", "text"}
+  POST /api/devotional/sunday  {"name", "idx", "title", "passage", "labels", "preacher"}  edit one Sunday
+  POST /api/devotional/split   {"name", "idx", "first": {title, passage}, "second": {title, passage}}
+  POST /api/devotional/combine {"name", "idx"}  this Sunday + the next passage; later passages move up
   POST /api/devotional/chat    {"name", "message"}  ask Claude about the series (ANTHROPIC_API_KEY)
   POST /api/devotional/clear   {"name"}  start the conversation over
   POST /api/devotional/section {"name", "title", "status": planning|ready}
@@ -136,6 +139,32 @@ def api_dev_plan(body: Dict = Body(...)) -> JSONResponse:
 def api_dev_note(body: Dict = Body(...)) -> JSONResponse:
     devotional.save_note(str(body["name"]), int(body["idx"]), str(body.get("text", "")))
     return _dev()
+
+
+def _dev_edit(fn) -> JSONResponse:
+    try:
+        plan = fn()
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+    return _dev({"message": plan.get("message", "")})
+
+
+@app.post("/api/devotional/sunday")
+def api_dev_sunday(body: Dict = Body(...)) -> JSONResponse:
+    return _dev_edit(lambda: devotional.edit_sunday(
+        str(body["name"]), int(body["idx"]), str(body.get("title", "")), str(body.get("passage", "")),
+        [str(x) for x in body.get("labels", [])], str(body.get("preacher", ""))))
+
+
+@app.post("/api/devotional/split")
+def api_dev_split(body: Dict = Body(...)) -> JSONResponse:
+    return _dev_edit(lambda: devotional.split_sunday(str(body["name"]), int(body["idx"]),
+                                                    dict(body.get("first") or {}), dict(body.get("second") or {})))
+
+
+@app.post("/api/devotional/combine")
+def api_dev_combine(body: Dict = Body(...)) -> JSONResponse:
+    return _dev_edit(lambda: devotional.combine_sunday(str(body["name"]), int(body["idx"])))
 
 
 @app.post("/api/devotional/chat")

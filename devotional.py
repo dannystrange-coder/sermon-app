@@ -249,6 +249,212 @@ def save_note(name: str, idx: int, text: str) -> Dict:
     return plan
 
 
+# ---- Editing Sundays in the app: details, split, combine ----
+# A Sunday's date and labels (Mother's Day, LG begins) stay put. Its content (title, passage, preacher, note)
+# can move. Series headings travel with the first passage under them. Split and combine ripple the
+# passages after it one Sunday at a time, as far as the next open Sunday (no passage, title, note or
+# label), which fills in (split) or opens up (combine). A Sunday a split filled is marked "filled", and
+# combine gives that Sunday back first, headings and standalone flag included. Sundays with a title or label but no passage
+# (CNL, Thanksgiving) are skipped and stay where they are.
+CONTENT = ("title", "passage", "preacher", "note", "updated")
+
+
+def _content(e: Dict) -> Dict:
+    return {k: e.get(k) or ("" if k != "updated" else None) for k in CONTENT}
+
+
+def _split_ref(p: str):
+    """'1:29–45' -> (1, '29', 1, '45'); '2:1–2:17' -> (2, '1', 2, '17'); '4:35–5:20' -> (4, '35', 5, '20')."""
+    m = re.fullmatch(r"\s*(\d+):(\d+[a-z]?)\s*(?:[-–—]\s*(?:(\d+):)?(\d+[a-z]?))?\s*", p or "")
+    if not m:
+        return None
+    c1, v1 = int(m.group(1)), m.group(2)
+    c2 = int(m.group(3)) if m.group(3) else c1
+    v2 = m.group(4) or v1
+    return c1, v1, c2, v2
+
+
+def join_passages(a: str, b: str) -> str:
+    ra, rb = _split_ref(a), _split_ref(b)
+    if not ra or not rb:
+        return "%s; %s" % (a, b) if a and b else (a or b)
+    c1, v1, c2, v2 = ra[0], ra[1], rb[2], rb[3]
+    return "%d:%s–%s" % (c1, v1, v2 if c1 == c2 else "%d:%s" % (c2, v2))
+
+
+def _rebuild(slots: List[Dict], contents: List[Dict], defer: Optional[range] = None) -> List[Dict]:
+    """contents[i] goes on slots[i]. A content's "_heads" (series headings) come right before it. A slot's
+    "_ownheads" (headings over a fixed or open Sunday: Buffer, Standalone) stay with that Sunday, except
+    inside `defer` (the run a split just moved through), where they go after the run so they don't cut
+    the series in two. Headings left with nothing under them are dropped."""
+    out: List[Dict] = []
+    held: List[Dict] = []
+    for i, (slot, c) in enumerate(zip(slots, contents)):
+        if held and (defer is None or i not in defer):
+            out += held
+            held = []
+        out += c.get("_heads", [])
+        own = slot.get("_ownheads", [])
+        if defer is not None and i in defer:
+            held += own
+        else:
+            out += own
+        e = {k: v for k, v in slot.items() if k != "_ownheads"}
+        e.update({k: c.get(k, "" if k != "updated" else None) for k in CONTENT})
+        if c.get("_moving") and e["passage"]:
+            e["standalone"] = False
+        out.append(e)
+    out += held
+    return [x for k, x in enumerate(out)
+            if x["kind"] != "heading" or (k + 1 < len(out) and out[k + 1]["kind"] == "entry")]
+
+
+def _explode(items: List[Dict]):
+    """Entries in order as (slot, content). Headings right before a series passage travel with its content;
+    headings before any other Sunday stay with the Sunday. Returns slots, contents, trailing headings."""
+    slots, contents, pending = [], [], []
+    for x in items:
+        if x["kind"] == "heading":
+            pending.append(dict(x))
+            continue
+        slot = {k: v for k, v in x.items() if k not in CONTENT}
+        c = _content(x)
+        if x.get("passage") and not x.get("standalone"):
+            c["_heads"] = pending
+        else:
+            slot["_ownheads"] = pending
+        pending = []
+        slots.append(slot)
+        contents.append(c)
+    return slots, contents, pending
+
+
+def _empty() -> Dict:
+    return {"title": "", "passage": "", "preacher": "", "note": "", "updated": None}
+
+
+def _ripple(slots, contents, start: int):
+    """The series passage Sundays from start on, up to the next open Sunday. Returns (indexes, open index or None)."""
+    chain = []
+    for j in range(start, len(slots)):
+        c = contents[j]
+        if not (c["passage"] or c["title"] or c["note"] or slots[j].get("labels")):
+            return chain, j
+        if c["passage"] and not slots[j].get("standalone"):
+            chain.append(j)
+    return chain, None
+
+
+def _edit(name: str, fn) -> Dict:
+    with _lock:
+        d = _load()
+        plan = next(p for p in d["plans"] if p["name"] == name)
+        msg = fn(plan) or ""
+        _save(d)
+    _mirror_later(name)
+    plan["message"] = msg
+    return plan
+
+
+def edit_sunday(name: str, idx: int, title: str, passage: str, labels: List[str], preacher: str) -> Dict:
+    def fn(plan):
+        e = plan["items"][idx]
+        e["title"], e["passage"], e["preacher"] = title.strip(), passage.strip(), preacher.strip()
+        e["labels"] = [x.strip() for x in labels if x.strip()]
+    return _edit(name, fn)
+
+
+def split_sunday(name: str, idx: int, first: Dict, second: Dict) -> Dict:
+    """This Sunday keeps the first part (and the note); the second part goes on the next series Sunday and
+    the passages after it move down one Sunday each until the next open Sunday, which fills in."""
+    def fn(plan):
+        items = plan["items"]
+        slots, contents, tail = _explode(items)
+        k = sum(1 for x in items[:idx] if x["kind"] == "entry")
+        contents[k]["title"] = (first.get("title") or "").strip()
+        contents[k]["passage"] = (first.get("passage") or "").strip()
+        new = dict(_empty(), title=(second.get("title") or "").strip(), passage=(second.get("passage") or "").strip(),
+                   preacher=contents[k]["preacher"])
+        chain, o = _ripple(slots, contents, k + 1)
+        msg = ""
+        if o is None:
+            last = dt.date.fromisoformat(slots[-1]["date"])
+            slots.append({"kind": "entry", "date": (last + dt.timedelta(days=7)).isoformat(), "labels": [],
+                          "standalone": False})
+            contents.append(_empty())
+            o = len(slots) - 1
+            msg = "There was no open Sunday after this one, so %s was added at the end." % _nice(slots[o]["date"])
+        else:
+            msg = "%s is filled now." % _nice(slots[o]["date"])
+        moving = [new] + [contents[j] for j in chain]
+        for j, c in zip(chain + [o], moving):
+            c["_moving"] = True
+            contents[j] = c
+        # remember what the open Sunday was, so combining gives that same Sunday back
+        seq = 1 + max([x["filled"].get("seq", 0) for x in slots if x.get("filled")] or [0])
+        slots[o]["filled"] = {"seq": seq, "standalone": bool(slots[o].get("standalone")),
+                              "heads": [h for j in range(k + 1, o + 1) for h in slots[j].get("_ownheads", [])]}
+        plan["items"] = _rebuild(slots, contents, range(k + 1, o + 1)) + tail
+        return msg
+    return _edit(name, fn)
+
+
+def combine_sunday(name: str, idx: int) -> Dict:
+    """This Sunday and the next series passage become one. The passages after them move up one Sunday each
+    (skipping CNL and other fixed Sundays). If a split filled an open Sunday further on, the latest one opens
+    up again (so combine undoes split); otherwise the last passage before the next open Sunday opens up."""
+    def fn(plan):
+        items = plan["items"]
+        slots, contents, tail = _explode(items)
+        k = sum(1 for x in items[:idx] if x["kind"] == "entry")
+        chain, o = _ripple(slots, contents, k + 1)
+        marked = [j for j in chain if slots[j].get("filled")]
+        filled = max(marked, key=lambda j: slots[j]["filled"].get("seq", 0)) if marked else None
+        if filled is not None:  # the latest split filled this Sunday: pull back to it and open it again
+            chain = [j for j in chain if j <= filled]
+        if not chain:
+            raise ValueError("There's no passage after this one to combine with.")
+        a, b = contents[k], contents[chain[0]]
+        a["passage"] = join_passages(a["passage"], b["passage"])
+        a["title"] = a["title"] or b["title"]
+        if b["note"]:
+            a["note"] = (a["note"] + "\n\n" + b["note"]).strip()
+            a["updated"] = dt.datetime.now().isoformat(timespec="minutes")
+        rest = [contents[j] for j in chain[1:]]
+        if rest and b.get("_heads"):
+            rest[0]["_heads"] = b["_heads"] + rest[0].get("_heads", [])
+        for j, c in zip(chain, rest):
+            c["_moving"] = True
+            contents[j] = c
+        f = chain[-1]
+        contents[f] = _empty()
+        back = slots[f].pop("filled", None) if f == filled else None
+        if back:
+            slots[f]["standalone"] = back["standalone"]
+            start = f  # the headings go back over the run of non-series Sundays that ends here
+            while start - 1 > k and (not contents[start - 1]["passage"] or slots[start - 1].get("standalone")):
+                start -= 1
+            slots[start]["_ownheads"] = back["heads"] + slots[start].get("_ownheads", [])
+        items_new = _rebuild(slots, contents) + tail
+        if back and back["heads"]:  # a heading the split kept after the run: don't have it twice
+            titles = {h["title"] for h in back["heads"]}
+            pos = next(i for i, x in enumerate(items_new) if x["kind"] == "entry" and x["date"] == slots[f]["date"])
+            i = pos + 1
+            while i < len(items_new) and items_new[i]["kind"] == "heading":
+                if items_new[i]["title"] in titles:
+                    del items_new[i]
+                else:
+                    i += 1
+        plan["items"] = items_new
+        return "%s is open now." % _nice(slots[f]["date"])
+    return _edit(name, fn)
+
+
+def _nice(iso: str) -> str:
+    x = dt.date.fromisoformat(iso)
+    return "%s %d" % (MONTHS[x.month - 1], x.day)
+
+
 def seed() -> None:
     """First run: load seeds/<book>.txt (Danny's plan as of Nov 30, 2026) if that book isn't in the app yet."""
     # plans saved before standalones were understood: re-read their own text once
