@@ -1213,6 +1213,33 @@
    "verified": "2026-11-30",
    "sermons": [
     {
+     "date": "2025-04-13",
+     "title": "Palm Sunday",
+     "passage": "",
+     "speakers": [
+      "larry-vold"
+     ],
+     "tags": [
+      "Palm Sunday"
+     ],
+     "link": "",
+     "video": "",
+     "note": "Doc heading: \"Easter Mini-Series: Classic Palm Sunday and Easter\". No title or passage in the doc."
+    },
+    {
+     "date": "2025-04-20",
+     "title": "The Miracle of Easter",
+     "passage": "Romans 6:3–4",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [
+      "Easter"
+     ],
+     "link": "https://docs.google.com/document/d/10--uR62lQnEhC4E9lDl2ov00qDk7rG6hx_c0BXwANl8/edit",
+     "video": ""
+    },
+    {
      "date": "2025-08-10",
      "title": "What's Next?",
      "passage": "Psalm 78",
