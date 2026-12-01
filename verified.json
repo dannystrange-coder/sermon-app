@@ -1767,6 +1767,73 @@
    ]
   },
   {
+   "name": "Sacred Scandal",
+   "verified": "2026-11-30",
+   "sermons": [
+    {
+     "date": "2023-11-26",
+     "title": "Tamar",
+     "passage": "Genesis 38:6–30",
+     "speakers": [
+      "austin-payne"
+     ],
+     "tags": [
+      "Student Takeover"
+     ],
+     "link": "",
+     "video": ""
+    },
+    {
+     "date": "2023-12-03",
+     "title": "Rahab",
+     "passage": "Joshua 2",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1daImY375dUnj0E5WamYxqJJoSwFXoyk6h1ojhLnw_Lg/edit",
+     "video": "",
+     "note": "Doc said Joshua 2, 6; manuscript says Joshua 2."
+    },
+    {
+     "date": "2023-12-10",
+     "title": "Ruth",
+     "passage": "Ruth 1–4",
+     "speakers": [
+      "ryan-suzuki"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/15bJ4C0KjWHF24aWz2YIOnLCKZF7dQbioQtFwM_mQMLI/edit",
+     "video": ""
+    },
+    {
+     "date": "2023-12-17",
+     "title": "Bathsheba",
+     "passage": "2 Samuel 11–12",
+     "speakers": [
+      "pattie-krohn"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1vJbWhQ0ndynM3PfDRlMicta7QRqeV5itAGMPhSnI1sk/edit",
+     "video": ""
+    },
+    {
+     "date": "2023-12-24",
+     "title": "Mary",
+     "passage": "Luke 1:26–38",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [
+      "Christmas Eve"
+     ],
+     "link": "https://docs.google.com/document/d/1sLGlBmk5L43eQYdN5cl1zpGUhoiPaAUPShKOfFn5Cao/edit",
+     "video": ""
+    }
+   ],
+   "note": "The doc's Dec 25 \"Add-On: Jesus and the Christmas Story\" (video devotional) is not a sermon and is left out."
+  },
+  {
    "name": "Standalone",
    "verified": "2026-11-30",
    "sermons": [
