@@ -432,6 +432,11 @@ function pDevotional() {
     h += '<div onclick="dvOpen=' + i + ';render()" style="cursor:pointer' + (x.passage ? '' : ';opacity:.6') + '"><div class="row"><span class="small mute grow">' + fmt(x.date) + lab + '</span>' + sact + (x.note ? '<span class="pill ok">✓</span>' : '') + '</div><div>' + main + '</div>' + (x.note ? '<div class="small mute clamp">' + esc(x.note) + '</div>' : '') + '</div>';
   });
   if (open) h += '</div></div>';
+  if ((p.loose_notes || []).length) {
+    h += '<div class="row series-row"><div class="series grow">Notes from Sundays no longer in the plan</div></div><div class="card"><div class="list">';
+    p.loose_notes.forEach(x => h += '<div><div class="small mute">' + fmt(x.date) + '</div><div>' + esc(x.title || (x.passage ? p.name + " " + x.passage : "")) + '</div><div class="small">' + nl(x.note) + '</div></div>');
+    h += '</div></div>';
+  }
   h += '<div class="card"><div class="row"><h2 class="grow">Plan the series</h2>' + ((p.chat || []).length ? '<button class="lnk" onclick="clearChat()">Start over</button>' : '') + '</div>';
   if (!DV.claude) h += '<p class="small mute">Needs the Claude API key on the Mac mini.</p>';
   else {

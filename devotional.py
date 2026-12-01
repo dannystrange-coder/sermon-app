@@ -150,6 +150,74 @@ def plan_text(plan: Dict) -> str:
     return "\n".join(lines)
 
 
+def _norm_passage(p: str) -> str:
+    """'2:1–2:17' == '2:1-17' == '2:1 - 17'."""
+    p = re.sub(r"\s+", "", (p or "").lower())
+    p = re.sub(r"[–—-]+", "-", p)
+    m = re.fullmatch(r"(\d+):(\S+?)-(\d+):(\S+)", p)
+    if m and m.group(1) == m.group(3):
+        p = "%s:%s-%s" % (m.group(1), m.group(2), m.group(4))
+    return p
+
+
+def _carry_notes(plan: Dict, new: List[Dict]) -> None:
+    """Move every written note onto the new plan. Match by passage (ignoring dash and spacing differences),
+    then by date, then by title. A note never disappears: one whose Sunday is gone is kept in plan["loose_notes"]."""
+    olds = [e for e in plan.get("items", []) if e["kind"] == "entry" and e["note"]]
+    olds += [dict(e, kind="entry") for e in plan.get("loose_notes", [])]
+    used = set()
+    entries = [e for e in new if e["kind"] == "entry"]
+
+    def place(key) -> None:
+        for i, old in enumerate(olds):
+            if i in used:
+                continue
+            for e in entries:
+                if not e["note"] and key(old) and key(old) == key(e):
+                    e["note"], e["updated"] = old["note"], old.get("updated")
+                    used.add(i)
+                    break
+
+    place(lambda e: _norm_passage(e.get("passage", "")))
+    place(lambda e: e.get("date", ""))
+    place(lambda e: (e.get("title") or "").strip().lower())
+    plan["loose_notes"] = [{"date": o.get("date", ""), "title": o.get("title", ""), "passage": o.get("passage", ""),
+                            "note": o["note"], "updated": o.get("updated")} for i, o in enumerate(olds) if i not in used]
+
+
+def restore_seed_notes() -> None:
+    """One-time repair (Dec 1, 2026): an Edit plan save dropped the Apr 11, 2027 note (The Messiah).
+    Put back any note from seeds/<book>.txt whose Sunday is now empty. Runs once per book."""
+    folder = os.path.join(HERE, "seeds")
+    if not os.path.isdir(folder):
+        return
+    restored = []
+    with _lock:
+        d = _load()
+        for f in sorted(os.listdir(folder)):
+            if not f.endswith(".txt"):
+                continue
+            plan = next((p for p in d["plans"] if p["name"].lower() == f[:-4].lower() and p.get("items")), None)
+            if not plan or plan.get("seed_notes_restored"):
+                continue
+            with open(os.path.join(folder, f)) as fh:
+                seeded = [e for e in parse_plan(fh.read(), dt.date.today().year) if e["kind"] == "entry" and e["note"]]
+            have = {_norm_passage(e["passage"]) for e in plan["items"] if e["kind"] == "entry" and e["note"] and e["passage"]}
+            for s in seeded:
+                if _norm_passage(s["passage"]) in have:
+                    continue
+                e = next((x for x in plan["items"] if x["kind"] == "entry" and not x["note"] and
+                          (_norm_passage(x["passage"]) == _norm_passage(s["passage"]) or x["date"] == s["date"])), None)
+                if e:
+                    e["note"], e["updated"] = s["note"], dt.datetime.now().isoformat(timespec="minutes")
+            plan["seed_notes_restored"] = True
+            restored.append(plan["name"])
+        if restored:
+            _save(d)
+    for name in restored:
+        _mirror_later(name)
+
+
 def set_plan(name: str, text: str) -> Dict:
     """Replace a book's plan from text. Notes already written stay with their passage (or date)."""
     with _lock:
@@ -160,15 +228,7 @@ def set_plan(name: str, text: str) -> Dict:
             start_year = int(next(e["date"][:4] for e in plan["items"] if e["kind"] == "entry"))
         new = parse_plan(text, start_year)
         if plan:
-            by_p = {e["passage"]: e for e in plan.get("items", []) if e["kind"] == "entry" and e["passage"] and e["note"]}
-            by_d = {e["date"]: e for e in plan.get("items", []) if e["kind"] == "entry" and e["note"]}
-            for e in new:
-                if e["kind"] != "entry" or e["note"]:
-                    continue
-                old = by_p.get(e["passage"]) if e["passage"] else None
-                old = old or (by_d.get(e["date"]) if not e["passage"] or not by_p else None)
-                if old:
-                    e["note"], e["updated"] = old["note"], old["updated"]
+            _carry_notes(plan, new)
             plan["items"] = new
         else:
             plan = {"name": name, "items": new, "chat": [], "doc_id": None}
@@ -195,10 +255,11 @@ def seed() -> None:
     for p in _load()["plans"]:
         if p.get("items") and any(e["kind"] == "entry" and "standalone" not in e for e in p["items"]):
             set_plan(p["name"], plan_text(p))
+    restore_seed_notes()
     folder = os.path.join(HERE, "seeds")
     if not os.path.isdir(folder):
         return
-    have = {p["name"].lower() for p in _load()["plans"] if p.get("items")}  # an older outline-only copy gets replaced
+    have ={p["name"].lower() for p in _load()["plans"] if p.get("items")}  # an older outline-only copy gets replaced
     for f in sorted(os.listdir(folder)):
         name = f.rsplit(".", 1)[0].capitalize()
         if f.endswith(".txt") and name.lower() not in have:
@@ -287,6 +348,11 @@ def _mirror(name: str) -> None:
             if x["note"]:
                 lines.append(x["note"])
             lines.append("")
+        if plan.get("loose_notes"):
+            lines += ["Notes from Sundays no longer in the plan", ""]
+            for x in plan["loose_notes"]:
+                lines += ["%s  %s%s" % (x["date"], x["title"], " (" + name + " " + x["passage"] + ")" if x["passage"] else ""),
+                          x["note"], ""]
         text = "\n".join(lines)
         if not doc_id:
             doc_id = google_api.post("https://docs.googleapis.com/v1/documents",
