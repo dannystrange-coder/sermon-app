@@ -117,7 +117,30 @@ def check_channel(s: Dict) -> None:
 
 
 def can_download(s: Dict) -> bool:
-    return (s.get("signed_in_channel") or {}).get("id") == CHANNEL_ID
+    """Signed in as the channel, or a test download worked today (an Owner in YouTube Studio permissions
+    signs in as their own channel but may still be allowed the 3Crosses captions)."""
+    return (s.get("signed_in_channel") or {}).get("id") == CHANNEL_ID or \
+        (s.get("probe") or {}).get("ok", False)
+
+
+def probe(s: Dict) -> None:
+    """Once a day while not signed in as the channel: try one matched video's captions."""
+    day = dt.date.today().isoformat()
+    if (s.get("probe") or {}).get("day") == day:
+        return
+    m = next((v for d, v in sorted((s.get("matches") or {}).items(), reverse=True) if v["how"] in ("auto", "checked")), None)
+    if not m:
+        return
+    try:
+        data = _get(s, "/captions", {"part": "snippet", "videoId": m["video"]}, units=50)
+        ids = [t["id"] for t in data.get("items", [])]
+        if ids:
+            _download(s, ids[0])
+        s["probe"] = {"day": day, "ok": True, "video": m["video"]}
+    except requests.HTTPError as e:
+        code = e.response.status_code if e.response is not None else 0
+        s["probe"] = {"day": day, "ok": False, "video": m["video"], "error": "HTTP %s %s" % (
+            code, (e.response.text[:200] if e.response is not None else ""))}
 
 
 # ---------- 2. every upload on the channel ----------
@@ -303,9 +326,13 @@ def report_lines(s: Dict, sermons: List[Dict]) -> List[str]:
     ch = s.get("signed_in_channel") or {}
     lines = [REPORT_TITLE, "Updated %s" % dt.datetime.now().strftime("%b %-d, %Y %-I:%M %p"), ""]
     lines.append("Signed in to YouTube as: %s" % (ch.get("title") or "no channel"))
+    pr = s.get("probe") or {}
+    if pr.get("ok") and ch.get("id") != CHANNEL_ID:
+        lines.append("Caption test download worked on %s, so transcripts are downloading." % pr.get("day"))
     if not can_download(s):
-        lines.append("Captions download only when the app's YouTube sign-in is the 3Crosses Church channel. "
-                     "Go to sermon.dannystrange.com/auth/youtube and choose 3Crosses Church when Google asks which account.")
+        lines.append("Captions download only when the app's YouTube sign-in can read the 3Crosses Church channel's captions.")
+        if pr.get("error"):
+            lines.append("Test download on %s: %s" % (pr.get("day"), pr["error"]))
     lines.append("Videos on the channel: %d" % len(videos))
     preached = [x for x in sermons if not x["no_sermon"]]
     have = [x for x in preached if x["date"] in m]
@@ -391,6 +418,9 @@ def run(force: bool = False) -> Dict:
             sermons = list_sermons()
             match(s, sermons)
             _save(s)
+            if (s.get("signed_in_channel") or {}).get("id") != CHANNEL_ID:
+                probe(s)
+                _save(s)
             if can_download(s):
                 caps = s.setdefault("captions", {})
                 for x in sorted(sermons, key=lambda x: x["date"], reverse=True):
