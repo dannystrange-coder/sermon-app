@@ -130,7 +130,7 @@ def build(path: str = DB_PATH, lines: Optional[List[str]] = None, today: Optiona
         fts = True
     except sqlite3.OperationalError:
         fts = False
-    report: Dict = {"problems": [], "upcoming_to_check": []}
+    report: Dict = {"problems": []}
 
     for sp in people.SPEAKERS["speakers"]:
         con.execute("INSERT INTO speakers VALUES (?,?,?,?,?)",
@@ -185,13 +185,19 @@ def build(path: str = DB_PATH, lines: Optional[List[str]] = None, today: Optiona
         rows = [s for s in grp["sermons"] if s["date"] > last_checked]
         if not rows:
             continue
-        ser = add_series(grp["name"], [s["date"] for s in rows], "", 0)
+        def holiday(s: Dict) -> bool:  # Easter and Palm Sunday are standalones (Danny: every past one, and Easter 2027)
+            low = s["title"].lower()
+            return low.startswith("easter") or "palm sunday" in low or \
+                any(t.strip().lower() in ("easter", "palm sunday") for t in s["tags"])
+        in_series = [s for s in rows if not holiday(s)]
+        ser = add_series(grp["name"], [s["date"] for s in in_series], "", 0) if in_series else None
         for s in rows:
             title = re.sub(r"^standalone:\s*", "", s["title"], flags=re.I)
             sid = con.execute(
                 "INSERT INTO sermons(date,title,passage,series_id,link,description,draft,checked,source)"
                 " VALUES (?,?,?,?,?,?,?,0,'doc')",
-                (s["date"], title, s["passage"], ser, s.get("link") or "", s.get("description", ""),
+                (s["date"], title, s["passage"], None if holiday(s) or title.lower().startswith("standalone") or
+                 s["title"].lower().startswith("standalone") else ser, s.get("link") or "", s.get("description", ""),
                  int(s.get("draft", False)))).lastrowid
             ids = _speaker_ids(s["preacher"], s["date"])
             if not ids:
@@ -206,9 +212,6 @@ def build(path: str = DB_PATH, lines: Optional[List[str]] = None, today: Optiona
             if "celebrate new life" in low:
                 tags.append("Celebrate New Life")
             add_tags(sid, tags)
-            if any(t in ("Easter", "Palm Sunday") for t in tags):
-                report["upcoming_to_check"].append("%s %s is listed inside %s (holidays are standalones unless Danny says otherwise)"
-                                                   % (s["date"], title, grp["name"]))
 
     con.execute("INSERT INTO meta VALUES ('built', ?)", (dt.datetime.now().isoformat(timespec="seconds"),))
     con.execute("INSERT INTO meta VALUES ('last_checked', ?)", (last_checked,))
