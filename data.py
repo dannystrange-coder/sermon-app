@@ -83,7 +83,8 @@ def refresh() -> Dict:
                 end = _rfc3339(n + dt.timedelta(days=HORIZON_DAYS))
                 ev = google_api.events(PREP_CAL, start, end)
                 blocks = [{"title": e.get("summary", "Prep"), "start": _local(e["start"]["dateTime"]),
-                           "end": _local(e["end"]["dateTime"])}
+                           "end": _local(e["end"]["dateTime"]), "id": e.get("id"),
+                           "app_title": ((e.get("extendedProperties") or {}).get("private") or {}).get("sermonAppTitle")}
                           for e in ev if "dateTime" in e.get("start", {}) and e.get("status") != "cancelled"]
                 rv = google_api.events(MAIN_CAL, _rfc3339(n - dt.timedelta(days=14)), end, q=REVIEW_TITLE)
                 reviews = sorted({_local(e["start"]["dateTime"])[:10] for e in rv
@@ -141,7 +142,52 @@ def _safe_refresh() -> None:
 def warmer() -> None:
     while True:
         _safe_refresh()
+        try:
+            sync_calendar()
+        except Exception as e:
+            status["calendar_sync_error"] = "%s: %s" % (type(e).__name__, str(e)[:300])
         time.sleep(300)
+
+
+def block_title(b: Dict, by_id: Dict[str, Dict]) -> str:
+    """What a prep block is for, as its calendar title."""
+    if not b.get("task"):
+        return "Sermon Prep"
+    ss = [by_id[i] for i in b.get("sermon_ids", []) if i in by_id]
+    if b["kind"] == "rough" and b["task"] == "rough:" + b["series"]:
+        return "Drafts: " + b["series"]
+    if ss:
+        x = plan.d(ss[0]["date"])
+        word = "Draft" if b["kind"] == "rough" else "Final"
+        return "%s: %s %d \u2013 %s" % (word, x.strftime("%b"), x.day, ss[0]["title"])
+    return b.get("label") or "Sermon Prep"
+
+
+def sync_calendar() -> int:
+    """Rename Sermon Prep blocks to what the app has them doing ("Drafts: A Praying Life", "Final: Dec 20 – ...").
+    Never adds or moves blocks. A block Danny renamed himself (not "Sermon Prep" and not the app's last title)
+    is left alone. Returns how many events changed."""
+    if not (google_api.configured() and google_api.connected()):
+        return 0
+    out = build()
+    by_id = {s["id"]: s for s in out["mine"]}
+    changed = 0
+    for b in out["blocks"]:
+        if not b.get("id"):
+            continue
+        cur = b.get("title") or ""
+        if cur != "Sermon Prep" and cur != (b.get("app_title") or ""):
+            continue  # Danny's own title
+        want = block_title(b, by_id)
+        if want == cur:
+            continue
+        google_api.update_event(PREP_CAL, b["id"], {"summary": want,
+                                                    "extendedProperties": {"private": {"sermonAppTitle": want}}})
+        changed += 1
+    if changed:
+        _safe_refresh()
+    status["calendar_sync"] = {"at": now().isoformat(timespec="minutes"), "changed": changed}
+    return changed
 
 
 def guest_reminders(doc: Dict, review_days, posts: Optional[List[Dict]], today: dt.date, horizon: int = 21) -> List[Dict]:

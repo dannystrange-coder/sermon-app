@@ -107,6 +107,12 @@ def post(url: str, body: Dict) -> Dict:
     return r.json()
 
 
+def patch(url: str, body: Dict) -> Dict:
+    r = requests.patch(url, json=body, timeout=30, headers={"Authorization": "Bearer " + _access()})
+    r.raise_for_status()
+    return r.json()
+
+
 # ---- Docs ----
 def document(doc_id: str) -> Dict:
     return get("https://docs.googleapis.com/v1/documents/" + doc_id)
@@ -148,3 +154,7 @@ def create_event(calendar_id: str, summary: str, start: str, end: str) -> Dict:
     return post(CAL + "/calendars/%s/events" % urllib.parse.quote(calendar_id),
                 {"summary": summary, "start": {"dateTime": start, "timeZone": "America/Los_Angeles"},
                  "end": {"dateTime": end, "timeZone": "America/Los_Angeles"}})
+
+
+def update_event(calendar_id: str, event_id: str, fields: Dict) -> Dict:
+    return patch(CAL + "/calendars/%s/events/%s" % (urllib.parse.quote(calendar_id), urllib.parse.quote(event_id)), fields)

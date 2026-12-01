@@ -173,7 +173,7 @@ def schedule(task_list: List[Dict], blocks: List[Dict], now: dt.datetime,
                 done_at[t["key"]] = be
             used[t["key"]].append(entry)
             entry.update(task=t["key"], label=t["label"], kind=t["kind"], series=t["series"], late=be > t["due"],
-                         short_block=buffer)
+                         short_block=buffer, sermon_ids=t["sermons"])
         assigned.append(entry)
     status = []
     for t in task_list:
@@ -293,19 +293,19 @@ def alerts(dl: List[Dict], sched: Dict, now: dt.datetime) -> List[Dict]:
         if s["stage"] in ("not_started", "rough") and now.date() >= ti:
             out.append({"level": "urgent", "text": "Final draft of %s %s (turn in %s %d)." % (
                 s["title"], "is due today" if now.date() == ti else "is past due", ti.strftime("%a %b"), ti.day),
-                "link": "#mine"})
+                "link": "#sermons"})
     short = [s for s in sched["status"] if not s["ok"]]
     if short:
         out.append({"level": "warn", "text": "%d deadline%s not covered by prep blocks." % (
-            len(short), " is" if len(short) == 1 else "s are"), "link": "#runway"})
+            len(short), " is" if len(short) == 1 else "s are"), "link": "#sermons"})
     for b in sched["blocks"]:
         if b.get("short_block") and b.get("task"):
             bd = d(b["start"])
             out.append({"level": "warn", "text": "%s needs the %g-hour block on %s %d. Extend it to 6 hours." % (
-                b["label"], b["hours"], bd.strftime("%a %b"), bd.day), "link": "#runway"})
+                b["label"], b["hours"], bd.strftime("%a %b"), bd.day), "link": "#sermons"})
     for s in dl:
         if s.get("review_question"):
-            out.append({"level": "question", "text": s["review_question"], "link": "#mine"})
+            out.append({"level": "question", "text": s["review_question"], "link": "#sermons"})
     return out
 
 
