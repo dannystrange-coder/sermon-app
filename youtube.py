@@ -404,7 +404,8 @@ def run(force: bool = False) -> Dict:
     status["running"] = True
     try:
         s = load()
-        if not force and s.get("last_run") and time.time() - s["last_run"] < RUN_EVERY:
+        untested = not can_download(s) and (s.get("probe") or {}).get("day") != dt.date.today().isoformat()
+        if not force and not untested and s.get("last_run") and time.time() - s["last_run"] < RUN_EVERY:
             return {"skipped": "ran recently"}
         s["last_run"] = time.time()
         errors = s.setdefault("errors", [])
