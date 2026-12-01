@@ -1202,6 +1202,82 @@
    ]
   },
   {
+   "name": "Advent: Songs of Hope",
+   "verified": "2026-11-30",
+   "sermons": [
+    {
+     "date": "2024-12-01",
+     "title": "Elizabeth's Song",
+     "passage": "Luke 1:39–45",
+     "speakers": [
+      "ryan-suzuki"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1LIzK2BIkhIUXNCw8mXSFEdqT2rm2CRJk10ZR4qX_tkw/edit",
+     "video": ""
+    },
+    {
+     "date": "2024-12-08",
+     "title": "Mary's Song",
+     "passage": "Luke 1:46–56",
+     "speakers": [
+      "ryan-suzuki"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1TuStfjZxvFaeo2rIUW08fyg4TfbgkWUHNiedPThQSdY/edit",
+     "video": ""
+    },
+    {
+     "date": "2024-12-15",
+     "title": "Zechariah's Song",
+     "passage": "Luke 1:67–79",
+     "speakers": [
+      "austin-payne"
+     ],
+     "tags": [],
+     "link": "",
+     "video": ""
+    },
+    {
+     "date": "2024-12-22",
+     "title": "The Angels' Song",
+     "passage": "Luke 2:13–14",
+     "speakers": [
+      "austin-payne"
+     ],
+     "tags": [],
+     "link": "",
+     "video": ""
+    },
+    {
+     "date": "2024-12-24",
+     "title": "Christmas Eve: Responding to God's Invitation",
+     "passage": "Luke 1:26–38",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [
+      "Christmas Eve"
+     ],
+     "link": "https://docs.google.com/document/d/1hYV_85beK9OaETsrsQd-vYVHSo4h9h-5iOpRAt9frHk/edit",
+     "video": "",
+     "note": "Doc gave no passage; Luke 1 confirmed by Danny."
+    },
+    {
+     "date": "2024-12-29",
+     "title": "Simeon's Song",
+     "passage": "Luke 2:29–32",
+     "speakers": [
+      "pattie-krohn"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/13ixlj-eO0wxg43KFwHYHq9XSXxzB1l5dcku1dgIyQ_w/edit",
+     "video": "",
+     "note": "Link not shared with Danny's account; kept."
+    }
+   ]
+  },
+  {
    "name": "Advent",
    "verified": "2026-11-30",
    "note": "Advent 2025, through 1 John.",
