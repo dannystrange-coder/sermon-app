@@ -2022,6 +2022,109 @@
    ]
   },
   {
+   "name": "Summer Playlist",
+   "verified": "2026-11-30",
+   "note": "Each sermon is titled after a song; the artist is a tag.",
+   "sermons": [
+    {
+     "date": "2023-06-11",
+     "title": "Ain't No Mountain High Enough",
+     "passage": "John 8",
+     "speakers": [
+      "austin-payne"
+     ],
+     "tags": [
+      "Marvin Gaye",
+      "Camp Sunday"
+     ],
+     "link": "",
+     "video": "",
+     "note": "Camp Sunday inside the series."
+    },
+    {
+     "date": "2023-06-18",
+     "title": "Papa Was a Rolling Stone",
+     "passage": "1 Timothy 3:8–13",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [
+      "The Temptations",
+      "Father's Day"
+     ],
+     "link": "https://docs.google.com/document/d/1ukYuX1_X2EunmH8iEasH8Ql8TK8cPu5LGn4BTF5cWd0/edit",
+     "video": ""
+    },
+    {
+     "date": "2023-06-25",
+     "title": "Satisfaction",
+     "passage": "Ecclesiastes",
+     "speakers": [
+      "larry-vold"
+     ],
+     "tags": [
+      "The Rolling Stones"
+     ],
+     "link": "",
+     "video": "",
+     "note": "Doc: Larry's notes are in Slack (#sunday-team)."
+    },
+    {
+     "date": "2023-07-02",
+     "title": "Untitled",
+     "passage": "",
+     "speakers": [
+      "james-westbrook"
+     ],
+     "tags": [],
+     "link": "",
+     "video": "",
+     "note": "Doc has only the placeholder \"Song Title - Artist | Bible Text\"."
+    },
+    {
+     "date": "2023-07-09",
+     "title": "Higher Ground",
+     "passage": "Romans 3:21–31",
+     "speakers": [
+      "ryan-suzuki"
+     ],
+     "tags": [
+      "Stevie Wonder"
+     ],
+     "link": "https://docs.google.com/document/d/1Ec8VTQj6bHpTUDVojZSjHURe5Pw4GR714ND7Jwa4enk/edit",
+     "video": "",
+     "note": "Doc said Text TBD; passage from the manuscript."
+    },
+    {
+     "date": "2023-07-16",
+     "title": "Blessings",
+     "passage": "Matthew 6:30–33",
+     "speakers": [
+      "ryan-suzuki"
+     ],
+     "tags": [
+      "Chance the Rapper"
+     ],
+     "link": "https://docs.google.com/document/d/1-lcFkdRZl1v0qZaYbax6pKV54NcVT0btjhRoxJY1paA/edit",
+     "video": "",
+     "note": "Doc said Text TBD; passage from the manuscript."
+    },
+    {
+     "date": "2023-07-23",
+     "title": "Make You Feel My Love",
+     "passage": "Mark 5",
+     "speakers": [
+      "pattie-krohn"
+     ],
+     "tags": [
+      "Adele"
+     ],
+     "link": "",
+     "video": ""
+    }
+   ]
+  },
+  {
    "name": "Standalone",
    "verified": "2026-11-30",
    "sermons": [
