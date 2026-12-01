@@ -23,6 +23,7 @@ ROUGH_PER_DAY_NEXT = 1.0    # each extra day adds about one (2 days 3-4, 3 days 
 DAY_HOURS = 6.0
 FULL_BLOCK = 5.5            # a block this long or longer is a drafting day; shorter ones are buffers
 MIN_BLOCK_HOURS = 2.5       # shorter than this doesn't count at all
+ROUGH_WINDOW_DAYS = 28      # a draft batch only counts blocks in the 4 weeks before it's due (no drafting months early)
 STAGE_LABEL = {"not_started": "Not started", "rough": "Draft done", "final": "Final done",
                "preached": "Preached"}
 
@@ -96,6 +97,10 @@ def deadlines(doc: Dict, today: dt.date, review_days: Optional[Set[str]]) -> Lis
     return out
 
 
+def _rough_start(due: dt.date, now: dt.datetime) -> dt.datetime:
+    return max(now - dt.timedelta(hours=12), dt.datetime.combine(due - dt.timedelta(days=ROUGH_WINDOW_DAYS), dt.time(0, 0)))
+
+
 def tasks(dl: List[Dict], now: dt.datetime) -> List[Dict]:
     """Work still to do: rough-draft batches per series, and one final draft per sermon."""
     out = []
@@ -107,14 +112,14 @@ def tasks(dl: List[Dict], now: dt.datetime) -> List[Dict]:
         if s["stage"] == "not_started" and s.get("special"):
             out.append({"kind": "rough", "key": "rough:" + s["id"], "series": s["series"], "sermons": [s["id"]],
                         "label": "Draft: " + s["title"], "hours": DAY_HOURS, "days": 1,
-                        "start": now - dt.timedelta(hours=12),
+                        "start": _rough_start(d(s["date"]) - dt.timedelta(days=14), now),
                         "due": dt.datetime.combine(d(s["date"]) - dt.timedelta(days=14), dt.time(17, 0)), "after": None})
     for name, ss in by_series.items():
         n = len(ss)
         days = rough_days(n)
         out.append({"kind": "rough", "key": "rough:" + name, "series": name, "sermons": [x["id"] for x in ss],
                     "label": "Drafts (%d sermon%s)" % (n, "" if n == 1 else "s"),
-                    "hours": days * DAY_HOURS, "days": days, "start": now - dt.timedelta(hours=12),
+                    "hours": days * DAY_HOURS, "days": days, "start": _rough_start(d(ss[0]["rough_due"]), now),
                     "due": dt.datetime.combine(d(ss[0]["rough_due"]), dt.time(17, 0)), "after": None})
     for s in dl:
         if s["stage"] not in ("not_started", "rough"):
@@ -266,7 +271,8 @@ def series_view(doc: Dict, dl: List[Dict], sched: Dict) -> List[Dict]:
             continue
         items = [{"sermon": s, "final": by_key.get("final:" + s["id"]),
                   "draft": by_key.get("rough:" + s["id"]) if s.get("special") else None} for s in mine]
-        out.append({"name": x["name"], "start": x["start"], "rough": by_key.get("rough:" + x["name"]),
+        out.append({"name": x["name"], "start": x["start"], "planned": bool(x.get("planned")),
+                    "rough": by_key.get("rough:" + x["name"]),
                     "rough_due": mine[0]["rough_due"], "items": items})
     return out
 
@@ -284,6 +290,10 @@ def attach_schedule(dl: List[Dict], sched: Dict) -> None:
         s["final_buffer"] = f["uses_buffer"] if f else False
 
 
+def _md(x: dt.date) -> str:
+    return "%s %d" % (x.strftime("%b"), x.day)
+
+
 def alerts(dl: List[Dict], sched: Dict, now: dt.datetime) -> List[Dict]:
     """Red items for the top of Today: overdue turn-ins, uncovered deadlines, buffer blocks that need extending,
     and open review questions."""
@@ -295,9 +305,24 @@ def alerts(dl: List[Dict], sched: Dict, now: dt.datetime) -> List[Dict]:
                 s["title"], "is due today" if now.date() == ti else "is past due", ti.strftime("%a %b"), ti.day),
                 "link": "#sermons"})
     short = [s for s in sched["status"] if not s["ok"]]
-    if short:
-        out.append({"level": "warn", "text": "%d deadline%s not covered by prep blocks." % (
-            len(short), " is" if len(short) == 1 else "s are"), "link": "#sermons"})
+    by_id = {s["id"]: s for s in dl}
+    for s in short:  # each series' drafts by name (Danny, Nov 30, 2026: "block off time to prep it")
+        if s["kind"] != "rough":
+            continue
+        due = d(s["due"])
+        n = len(s["sermons"])
+        first = by_id.get(s["sermons"][0]) if s["sermons"] else None
+        if s["key"] == "rough:" + s["series"]:
+            what = "%s drafts (%d sermon%s, starts %s)" % (s["series"], n, "" if n == 1 else "s",
+                                                           _md(d(first["series_start"])) if first else "")
+        else:
+            what = "Draft for %s" % ((first or {}).get("title") or s["label"])
+        out.append({"level": "warn", "text": "No prep time blocked for %s. Due %s %s." % (
+            what, due.strftime("%a"), _md(due)), "link": "#sermons"})
+    finals = [s for s in short if s["kind"] == "final"]
+    if finals:
+        out.append({"level": "warn", "text": "%d final draft%s no prep block." % (
+            len(finals), " has" if len(finals) == 1 else "s have"), "link": "#sermons"})
     for b in sched["blocks"]:
         if b.get("short_block") and b.get("task"):
             bd = d(b["start"])
