@@ -1278,6 +1278,128 @@
    ]
   },
   {
+   "name": "Revelation",
+   "verified": "2026-11-30",
+   "sermons": [
+    {
+     "date": "2024-09-01",
+     "title": "An Introduction to Revelation",
+     "passage": "Revelation 1:1–8",
+     "speakers": [
+      "aj-vanegas"
+     ],
+     "tags": [
+      "Labor Day"
+     ],
+     "link": "https://docs.google.com/document/d/11wZvFd-z2Kg5BLSTSpUxZRj39gdRlZUim9Lo19NbEGE/edit",
+     "video": ""
+    },
+    {
+     "date": "2024-09-08",
+     "title": "A Glorious Image",
+     "passage": "Revelation 1:9–20",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1-lUF0Cs4eqnSDVO-p6iED3Cjtpg4Td_dDACWvr0Ij94/edit",
+     "video": "",
+     "note": "The doc linked the Oct 13 manuscript by mistake; linked to the real one."
+    },
+    {
+     "date": "2024-09-15",
+     "title": "Letters from Jesus",
+     "passage": "Revelation 2:1–3:22",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1cElpS0e_ORUf1dh5UsOJyMwFML_YD7EOKcQOl-2g7S0/edit",
+     "video": ""
+    },
+    {
+     "date": "2024-09-22",
+     "title": "God is on His Throne",
+     "passage": "Revelation 4–5",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1RIOruKRcgTGb5WM3LNHSzIrEAVDiXlEWsG9H4dzpGqs/edit",
+     "video": ""
+    },
+    {
+     "date": "2024-10-13",
+     "title": "The Beginning of the End",
+     "passage": "Revelation 6:1–8:5",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1ukp1KbzqwKqU95CMvN_RTOusqU1a10DwnT-n8oPj6c4/edit",
+     "video": "",
+     "note": "Doc said Revelation 6–7; manuscript is 6:1–8:5."
+    },
+    {
+     "date": "2024-10-20",
+     "title": "Sin & Darkness Reigns",
+     "passage": "Revelation 8–11",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1BuV_UCK-qADT-gGxD6sFvy-Er4y_DRfzJo-DXrMBzqk/edit",
+     "video": ""
+    },
+    {
+     "date": "2024-10-27",
+     "title": "The Tale of the Dragon",
+     "passage": "Revelation 12–14",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1g5oD2ZmrM-S7qKESZ0k_arV1BZE9NMDRZWNpnAvNpU0/edit",
+     "video": ""
+    },
+    {
+     "date": "2024-11-03",
+     "title": "Time's Up",
+     "passage": "Revelation 15–16",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1G_fTFmRugabMriBSGK0wjNn0Bn2wwHlcMGrftruFaAo/edit",
+     "video": ""
+    },
+    {
+     "date": "2024-11-10",
+     "title": "The Throne of Evil",
+     "passage": "Revelation 17–18",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1p4aNMPeBDcFkiyp8uYU5_cRc7MLykki6Hh90UgFOQeg/edit",
+     "video": "",
+     "note": "Doc said Revelation 17:1–19:5; manuscript is 17–18."
+    },
+    {
+     "date": "2024-11-17",
+     "title": "Building Something New",
+     "passage": "Revelation 19–20",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/16PMIb1jKOL4Y0zdHANY4cH6PyEt_eF3mYiZnF4i0a50/edit",
+     "video": "",
+     "note": "Doc said Revelation 19:6–20; manuscript is 19–20."
+    }
+   ]
+  },
+  {
    "name": "Advent",
    "verified": "2026-11-30",
    "note": "Advent 2025, through 1 John.",
@@ -1465,6 +1587,32 @@
    "name": "Standalone",
    "verified": "2026-11-30",
    "sermons": [
+    {
+     "date": "2024-09-29",
+     "title": "Serve Day",
+     "passage": "",
+     "speakers": [],
+     "tags": [
+      "Serve Day"
+     ],
+     "link": "",
+     "video": "",
+     "no_sermon": true
+    },
+    {
+     "date": "2024-10-06",
+     "title": "Gospel Powered Service",
+     "passage": "Matthew 5:13–16",
+     "speakers": [
+      "ryan-suzuki"
+     ],
+     "tags": [
+      "Serve Day Recap"
+     ],
+     "link": "https://docs.google.com/document/d/1fdlbGML_W8cM6l0GLe8HcBmmss6OFF0_vdNc1QSkzuY/edit",
+     "video": "",
+     "note": "Manuscript doc titled \"Serve Day Recap\"."
+    },
     {
      "date": "2025-04-13",
      "title": "Palm Sunday",
