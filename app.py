@@ -15,6 +15,7 @@ Endpoints
   POST /api/devotional/publish {"name", "title", "block"}  insert it into the preaching doc
   GET  /api/status      what the server is doing (no secrets)
   GET  /auth/google     start the Google sign-in (danny@3crosses.church)
+  GET  /auth/youtube    second sign-in, as the 3Crosses Church channel (caption downloads)
   GET  /auth/callback   Google returns here
   GET  /healthz         simple check
 """
@@ -49,6 +50,7 @@ import devotional  # noqa: E402
 import publish  # noqa: E402
 import data  # noqa: E402
 import google_api  # noqa: E402
+import youtube  # noqa: E402
 
 app = FastAPI(title="Sermon prep", docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -202,6 +204,7 @@ def api_status() -> JSONResponse:
     return JSONResponse({"commit": commit, "threads": sorted(t.name for t in threading.enumerate()),
                          "data": data.status, "google_configured": google_api.configured(),
                          "google_connected": google_api.connected(), "google_account": google_api.account(),
+                         "youtube_account": google_api.youtube_account(), "youtube": youtube.status,
                          "access_check": dict(access.stats, on=access.enabled())})
 
 
@@ -212,12 +215,27 @@ def auth_google():
     return RedirectResponse(google_api.auth_url())
 
 
+@app.get("/auth/youtube")
+def auth_youtube():
+    """Second sign-in, as the 3Crosses Church YouTube channel, for caption downloads."""
+    if not google_api.configured():
+        return PlainTextResponse("Google client ID and secret aren't in .env yet.", status_code=400)
+    return RedirectResponse(google_api.auth_url("youtube"))
+
+
 @app.get("/auth/callback")
 def auth_callback(code: str = "", state: str = "", error: str = ""):
     if error:
         return HTMLResponse("<p>Google sign-in was cancelled (%s). <a href='/'>Back</a></p>" % error)
     try:
+        youtube_signin = state.startswith("youtube.")
         email = google_api.finish(code, state)
+        if youtube_signin:
+            import threading
+            threading.Thread(target=youtube.run, kwargs={"force": True}, name="youtube-now", daemon=True).start()
+            return HTMLResponse("<p>YouTube connected as <b>%s</b>. Transcripts start downloading now; the report doc "
+                                "\"Sermon app: YouTube manuscripts\" in your Drive updates as they come in.</p>"
+                                "<p><a href='/'>Back to the app</a></p>" % (email or "no channel"))
         data.refresh()
     except Exception as e:
         return HTMLResponse("<p>Sign-in didn't finish: %s</p><p><a href='/auth/google'>Try again</a></p>" % e)

@@ -36,7 +36,9 @@ CHANNEL_ID = os.environ.get("YOUTUBE_CHANNEL_ID", "UC9BGS0OJvXSv66OXl_zEZAw")  #
 DAILY_UNITS = int(os.environ.get("YOUTUBE_DAILY_UNITS", "9000"))
 RUN_EVERY = 3600
 REPORT_TITLE = "Sermon app: YouTube manuscripts"
-SKIP_TITLE = re.compile(r"going deeper|trailer|#shorts?\b|announcement|teaser|promo|worship set|baptism stor", re.I)
+SKIP_TITLE = re.compile(r"going deeper|trailer|#shorts?\b|announcement|teaser|promo|worship set|baptism stor|"
+                        r"3crosses ?u\b|devotional|worship service|exponential", re.I)
+LATE_UPLOAD_DAYS = 150  # some 2021-22 sermons were uploaded weeks or months later; only a title match counts then
 _lock = threading.Lock()
 status: Dict = {"last_run": None, "error": None, "running": False}
 
@@ -85,7 +87,7 @@ def _spend(s: Dict, units: int) -> None:
 def _get(s: Dict, path: str, params: Dict, units: int = 1) -> Dict:
     _spend(s, units)
     try:
-        return google_api.get(YT + path, params)
+        return google_api.youtube_get(YT + path, params)
     except requests.HTTPError as e:
         if e.response is not None and e.response.status_code == 403 and "quota" in e.response.text.lower():
             s["quota"]["used"] = DAILY_UNITS
@@ -96,7 +98,7 @@ def _get(s: Dict, path: str, params: Dict, units: int = 1) -> Dict:
 def _download(s: Dict, caption_id: str) -> str:
     _spend(s, 200)
     r = requests.get(YT + "/captions/" + caption_id, params={"tfmt": "srt"}, timeout=60,
-                     headers={"Authorization": "Bearer " + google_api._access()})
+                     headers={"Authorization": "Bearer " + google_api.youtube_access()})
     if r.status_code == 403 and "quota" in r.text.lower():
         s["quota"]["used"] = DAILY_UNITS
         raise OutOfQuota()
@@ -165,13 +167,21 @@ def list_videos(s: Dict) -> None:
 
 # ---------- 3. match videos to sermons ----------
 def _words(t: str) -> set:
-    t = re.sub(r"\(?full sermon\)?|\|.*$|3crosses( church)?|sermon", " ", (t or "").lower())
+    t = (t or "").lower().replace("\u2019", "'").replace("\u2018", "'")
+    t = re.sub(r"\(?full sermon\)?|\(easter\)|\|.*$|3crosses( church)?|sermon", " ", t)
+    t = re.sub(r"(\w)'s?\b", r"\1", t)  # angels' / angel's / angels -> angel(s)
     return {w for w in re.findall(r"[a-z0-9']+", t) if len(w) > 2 and w not in ("the", "and", "for", "with", "you", "your")}
 
 
 def _similar(a: str, b: str) -> float:
     x, y = _words(a), _words(b)
     return len(x & y) / len(x | y) if x and y else 0.0
+
+
+def _contained(a: str, b: str) -> bool:
+    """Every word of sermon title a is in video title b ("Tamar" in "A Sacred Scandal: Tamar")."""
+    x, y = _words(a), _words(b)
+    return bool(x) and x <= y
 
 
 def list_sermons() -> List[Dict]:
@@ -204,10 +214,13 @@ def match(s: Dict, sermons: List[Dict]) -> None:
             if vid in taken or SKIP_TITLE.search(v["title"]) or v["seconds"] and v["seconds"] < 8 * 60:
                 continue
             gap = (dt.date.fromisoformat(v["date"]) - d).days
-            if gap < -1 or gap > 9:
-                continue
             sim = _similar(x["title"], v["title"])
-            score = 3.0 * sim - 0.25 * max(gap, 0) - (1.0 if gap < 0 else 0)
+            inside = _contained(x["title"], v["title"])
+            if gap < -1 or gap > (LATE_UPLOAD_DAYS if sim >= 0.6 or inside else 9):
+                continue
+            if inside and gap <= 9:
+                sim = max(sim, 0.6)
+            score = 3.0 * sim - 0.25 * min(max(gap, 0), 9) - 0.01 * max(gap - 9, 0) - (1.0 if gap < 0 else 0)
             if "full sermon" in v["title"].lower():
                 score += 2.0
             if v["seconds"] > 75 * 60 or v["live"]:
@@ -221,10 +234,18 @@ def match(s: Dict, sermons: List[Dict]) -> None:
             continue
         v = videos[vid]
         sermon = next(x for x in sermons if x["date"] == date)
+        whole = v["seconds"] > 75 * 60 or v["live"]
+        gap = (dt.date.fromisoformat(v["date"]) - dt.date.fromisoformat(date)).days
         sim = _similar(sermon["title"], v["title"])
-        sure = "full sermon" in v["title"].lower() and sim >= 0.34 and not sermon["unknown"]
-        out[date] = {"video": vid, "how": "auto" if sure else "check", "title": v["title"], "score": round(score, 2),
-                     "whole_service": v["seconds"] > 75 * 60 or v["live"]}
+        if _contained(sermon["title"], v["title"]) and gap <= 9:
+            sim = max(sim, 0.6)
+        if sim >= 0.5 and not sermon["unknown"]:
+            how = "auto"      # same title
+        elif 0 <= gap <= 1 and not whole and not sermon["unknown"] and 12 * 60 <= v["seconds"] <= 70 * 60:
+            how = "date"      # the sermon-length upload from that Sunday, under another title
+        else:
+            how = "check"     # not used until Danny confirms
+        out[date] = {"video": vid, "how": how, "title": v["title"], "score": round(score, 2), "whole_service": whole}
         taken[vid] = date
     s["matches"] = out
 
@@ -283,8 +304,8 @@ def report_lines(s: Dict, sermons: List[Dict]) -> List[str]:
     lines = [REPORT_TITLE, "Updated %s" % dt.datetime.now().strftime("%b %-d, %Y %-I:%M %p"), ""]
     lines.append("Signed in to YouTube as: %s" % (ch.get("title") or "no channel"))
     if not can_download(s):
-        lines.append("Captions can only be downloaded when the app's Google sign-in is for the 3Crosses Church channel. "
-                     "Sign in again at sermon.dannystrange.com/auth/google and choose 3Crosses Church when Google asks which channel.")
+        lines.append("Captions download only when the app's YouTube sign-in is the 3Crosses Church channel. "
+                     "Go to sermon.dannystrange.com/auth/youtube and choose 3Crosses Church when Google asks which account.")
     lines.append("Videos on the channel: %d" % len(videos))
     preached = [x for x in sermons if not x["no_sermon"]]
     have = [x for x in preached if x["date"] in m]
@@ -304,14 +325,19 @@ def report_lines(s: Dict, sermons: List[Dict]) -> List[str]:
                                                    v["title"], videos.get(v["video"], {}).get("date", "?"),
                                                    "  whole service" if v.get("whole_service") else ""))
         lines.append("    https://www.youtube.com/watch?v=" + v["video"])
+    differ = [x for x in have if m[x["date"]]["how"] == "date"]
+    lines += ["", "Matched by date, YouTube title differs (%d)" % len(differ)]
+    for x in differ:
+        v = m[x["date"]]
+        lines.append("%s  %s (%s)  ->  YouTube: %s" % (x["date"], x["title"] or "Untitled", x["speakers"] or "no speaker", v["title"]))
     lines += ["", "No video found (%d)" % (len(preached) - len(have))]
     for x in preached:
         if x["date"] not in m:
             lines.append("%s  %s (%s)" % (x["date"], x["title"] or "Untitled", x["speakers"] or "no speaker"))
-    lines += ["", "Matched (%d)" % (len(have) - len(check))]
+    lines += ["", "Matched by title (%d)" % (len(have) - len(check) - len(differ))]
     for x in have:
         v = m[x["date"]]
-        if v["how"] != "check":
+        if v["how"] == "auto" or v["how"] == "checked":
             st = (caps.get(v["video"]) or {}).get("status")
             lines.append("%s  %s  ->  %s  [%s]" % (x["date"], x["title"] or "Untitled", v["title"],
                                                   {"ok": "transcript", "none": "no captions"}.get(st or "", "transcript pending")))
@@ -358,7 +384,7 @@ def run(force: bool = False) -> Dict:
         fetched = 0
         try:
             day = dt.date.today().isoformat()
-            if (s.get("signed_in_channel") or {}).get("checked", "")[:10] != day:
+            if (s.get("signed_in_channel") or {}).get("checked", "")[:10] != day or not can_download(s):
                 check_channel(s)
             if (s.get("videos_listed") or "")[:10] != day:
                 list_videos(s)

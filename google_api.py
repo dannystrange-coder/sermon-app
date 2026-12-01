@@ -15,6 +15,10 @@ import requests
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOKEN = os.path.join(HERE, "secrets", "google_token.json")
+# A second sign-in just for YouTube, as the 3Crosses Church channel (a brand account Danny manages). The main
+# sign-in stays danny@3crosses.church for Docs and Calendar; a brand-account token can't read his docs.
+YT_TOKEN = os.path.join(HERE, "secrets", "youtube_token.json")
+YT_SCOPES = ["https://www.googleapis.com/auth/youtube.force-ssl"]
 SCOPES = [
     "https://www.googleapis.com/auth/calendar",          # read prep blocks, free/busy; write Sunday events
     "https://www.googleapis.com/auth/documents",         # read the preaching doc and manuscripts; later, write drafts
@@ -22,6 +26,7 @@ SCOPES = [
     "openid", "email",
 ]
 _state = {"value": None, "access": None, "expires": 0.0}
+_yt = {"access": None, "expires": 0.0}
 
 
 def client() -> Dict[str, str]:
@@ -46,18 +51,34 @@ def account() -> Optional[str]:
         return None
 
 
-def auth_url() -> str:
+def youtube_connected() -> bool:
+    return os.path.exists(YT_TOKEN)
+
+
+def youtube_account() -> Optional[str]:
+    try:
+        with open(YT_TOKEN) as f:
+            return json.load(f).get("channel")
+    except Exception:
+        return None
+
+
+def auth_url(kind: str = "main") -> str:
+    """kind "main" = danny@3crosses.church for Docs and Calendar; "youtube" = the 3Crosses Church channel."""
     c = client()
-    _state["value"] = _secrets.token_urlsafe(24)
-    q = {"client_id": c["id"], "redirect_uri": c["redirect"], "response_type": "code", "scope": " ".join(SCOPES),
-         "access_type": "offline", "prompt": "consent", "state": _state["value"],
-         "login_hint": os.environ.get("GOOGLE_ACCOUNT", "danny@3crosses.church")}
+    _state["value"] = kind + "." + _secrets.token_urlsafe(24)
+    q = {"client_id": c["id"], "redirect_uri": c["redirect"], "response_type": "code",
+         "scope": " ".join(SCOPES if kind == "main" else YT_SCOPES),
+         "access_type": "offline", "prompt": "consent" if kind == "main" else "consent select_account",
+         "state": _state["value"], "login_hint": os.environ.get("GOOGLE_ACCOUNT", "danny@3crosses.church")}
     return "https://accounts.google.com/o/oauth2/v2/auth?" + urllib.parse.urlencode(q)
 
 
 def finish(code: str, state: str) -> str:
     if not state or state != _state["value"]:
         raise ValueError("Sign-in expired. Start again.")
+    if state.startswith("youtube."):
+        return _finish_youtube(code)
     c = client()
     r = requests.post("https://oauth2.googleapis.com/token", timeout=20, data={
         "code": code, "client_id": c["id"], "client_secret": c["secret"], "redirect_uri": c["redirect"],
@@ -79,6 +100,50 @@ def finish(code: str, state: str) -> str:
     os.chmod(TOKEN, 0o600)
     _state.update(access=tok["access_token"], expires=time.time() + int(tok.get("expires_in", 3600)) - 60)
     return email or ""
+
+
+def _finish_youtube(code: str) -> str:
+    c = client()
+    r = requests.post("https://oauth2.googleapis.com/token", timeout=20, data={
+        "code": code, "client_id": c["id"], "client_secret": c["secret"], "redirect_uri": c["redirect"],
+        "grant_type": "authorization_code"})
+    r.raise_for_status()
+    tok = r.json()
+    if not tok.get("refresh_token"):
+        raise ValueError("Google sent no refresh token. Remove the app's access at myaccount.google.com and sign in again.")
+    ch = requests.get("https://www.googleapis.com/youtube/v3/channels", timeout=20,
+                      params={"part": "id,snippet", "mine": "true"},
+                      headers={"Authorization": "Bearer " + tok["access_token"]}).json().get("items") or [{}]
+    title, cid = (ch[0].get("snippet") or {}).get("title"), ch[0].get("id")
+    os.makedirs(os.path.dirname(YT_TOKEN), exist_ok=True)
+    with open(YT_TOKEN, "w") as f:
+        json.dump({"refresh_token": tok["refresh_token"], "channel": title, "channel_id": cid}, f)
+    os.chmod(YT_TOKEN, 0o600)
+    _yt.update(access=tok["access_token"], expires=time.time() + int(tok.get("expires_in", 3600)) - 60)
+    return title or "no channel"
+
+
+def youtube_access() -> str:
+    """Access token for YouTube calls: the channel sign-in if there is one, else the main one."""
+    if not youtube_connected():
+        return _access()
+    if _yt["access"] and time.time() < _yt["expires"]:
+        return _yt["access"]
+    with open(YT_TOKEN) as f:
+        rt = json.load(f)["refresh_token"]
+    c = client()
+    r = requests.post("https://oauth2.googleapis.com/token", timeout=20, data={
+        "refresh_token": rt, "client_id": c["id"], "client_secret": c["secret"], "grant_type": "refresh_token"})
+    r.raise_for_status()
+    tok = r.json()
+    _yt.update(access=tok["access_token"], expires=time.time() + int(tok.get("expires_in", 3600)) - 60)
+    return _yt["access"]
+
+
+def youtube_get(url: str, params: Optional[Dict] = None) -> Dict:
+    r = requests.get(url, params=params, timeout=30, headers={"Authorization": "Bearer " + youtube_access()})
+    r.raise_for_status()
+    return r.json()
 
 
 def _access() -> str:
