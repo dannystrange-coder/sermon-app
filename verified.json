@@ -2710,9 +2710,298 @@
    ]
   },
   {
+   "name": "A Church that Pleases God",
+   "verified": "2026-11-30",
+   "sermons": [
+    {
+     "date": "2022-02-13",
+     "title": "What Is a Church?",
+     "passage": "Ephesians 2:19–22",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/14U_6U80-cfJTQuY51uTL-ypJTsJailHE5ufCdpamtNI/edit",
+     "video": "",
+     "part": "Part One: What is a church? Under what authority do we assemble?"
+    },
+    {
+     "date": "2022-02-20",
+     "title": "Analog Church",
+     "passage": "",
+     "speakers": [
+      "jay-kim"
+     ],
+     "tags": [],
+     "link": "",
+     "video": "",
+     "part": "Part One: What is a church? Under what authority do we assemble?",
+     "note": "Doc said \"Analog Church (Or Jay's Title)\"."
+    },
+    {
+     "date": "2022-02-27",
+     "title": "The Gospel",
+     "passage": "Romans 1:16–18",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1qa5BeImpE8DQtMrXB8eLs2hklqS1y1agBbDdKDYdt5E/edit",
+     "video": "",
+     "part": "Part One: What is a church? Under what authority do we assemble?"
+    },
+    {
+     "date": "2022-03-06",
+     "title": "Godly Church Leadership",
+     "passage": "",
+     "speakers": [
+      "eric-yata"
+     ],
+     "tags": [],
+     "link": "",
+     "video": "",
+     "part": "Part One: What is a church? Under what authority do we assemble?"
+    },
+    {
+     "date": "2022-03-13",
+     "title": "Church Authority",
+     "passage": "1 Peter 5:1–4",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1z7K61lpJVk5VmTy-vQoGbVaiJrfKRIRRBIj5FaTc9j0/edit",
+     "video": "",
+     "part": "Part One: What is a church? Under what authority do we assemble?"
+    },
+    {
+     "date": "2022-03-20",
+     "title": "Teaching the Word",
+     "passage": "2 Timothy 4:1–5",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1c-RkSFnln3HjHcce3Myuseh4hXvzt166jvCkNLecFJc/edit",
+     "video": "",
+     "part": "Part Two: What Do We Experience When We GATHER?"
+    },
+    {
+     "date": "2022-03-27",
+     "title": "Giving",
+     "passage": "Genesis 4:1–6",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1OifDflG6Wtgfz3UQyP-2iwc6BAR92X06BC0ulo3050o/edit",
+     "video": "",
+     "part": "Part Two: What Do We Experience When We GATHER?",
+     "note": "No passage in the doc; from the manuscript."
+    },
+    {
+     "date": "2022-04-03",
+     "title": "Worship & Prayer",
+     "passage": "",
+     "speakers": [
+      "buzz-hannon"
+     ],
+     "tags": [],
+     "link": "",
+     "video": "",
+     "part": "Part Two: What Do We Experience When We GATHER?"
+    },
+    {
+     "date": "2022-04-10",
+     "title": "The Sacraments",
+     "passage": "1 Corinthians 11:23–30",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [
+      "Palm Sunday"
+     ],
+     "link": "https://docs.google.com/document/d/1oM9XzxGbfdvnkOknW59ysQU--_nK6kMfR9dssU6IDGU/edit",
+     "video": "",
+     "part": "Part Two: What Do We Experience When We GATHER?",
+     "note": "Palm Sunday inside the series (Danny). Passage from the manuscript."
+    },
+    {
+     "date": "2022-04-24",
+     "title": "Spiritual Transformation",
+     "passage": "Colossians 3:1–17",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1sG2xZyR95jLaLgsfwny48ZtN84OfphJnRLYWoyG1Zak/edit",
+     "video": "",
+     "part": "Part Three: How do we GROW into the community God has called us to be?",
+     "note": "Doc said Colossians 1:17; manuscript says 3:1–17."
+    },
+    {
+     "date": "2022-05-01",
+     "title": "Spiritual Gifts",
+     "passage": "1 Corinthians 12:3–8",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1-6VrwvkwdFrq38xN4yVAx3TRoEseyCB8NxQsUB8Z4cE/edit",
+     "video": "",
+     "part": "Part Three: How do we GROW into the community God has called us to be?"
+    },
+    {
+     "date": "2022-05-08",
+     "title": "Discipleship",
+     "passage": "",
+     "speakers": [
+      "buzz-hannon"
+     ],
+     "tags": [
+      "Mother's Day"
+     ],
+     "link": "",
+     "video": "",
+     "part": "Part Three: How do we GROW into the community God has called us to be?"
+    },
+    {
+     "date": "2022-05-15",
+     "title": "Christian Community",
+     "passage": "",
+     "speakers": [
+      "miguel-ramirez"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1wt7Fov8vQGW70Rx0Q6Nwl9wt7BP8Jh6ocNxjyjwYWNU/edit",
+     "video": "",
+     "part": "Part Three: How do we GROW into the community God has called us to be?",
+     "note": "Link not shared with Danny; kept."
+    },
+    {
+     "date": "2022-05-22",
+     "title": "Suffering",
+     "passage": "1 Peter 4:1–12",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1GTkREQLkBzgScFnsZpta_l95mgXteNjqBbQgXxXjsmQ/edit",
+     "video": "",
+     "part": "Part Three: How do we GROW into the community God has called us to be?",
+     "note": "Manuscript file says 1 Peter 4:1–2; doc kept (Danny)."
+    },
+    {
+     "date": "2022-05-29",
+     "title": "God's Vision to Go",
+     "passage": "Matthew 28:16–20",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1CMD6dOFJ_Gx3gVNqVco6DSQf6SAZeASYGGNBZvADUZM/edit",
+     "video": "",
+     "part": "Part Four: How do we GO into the world on God's mission?"
+    },
+    {
+     "date": "2022-06-12",
+     "title": "A Transforming Identity",
+     "passage": "Matthew 5:13–16",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/15iqoIayfTR76Oy66STRqZQz4QSQI2CxrYaF7Aq8x4NI/edit",
+     "video": "",
+     "part": "Part Four: How do we GO into the world on God's mission?",
+     "note": "Manuscript file says 5:13–15; doc kept (Danny)."
+    },
+    {
+     "date": "2022-06-19",
+     "title": "On Mission in the Workplace",
+     "passage": "",
+     "speakers": [
+      "justin-redemer"
+     ],
+     "tags": [
+      "Father's Day"
+     ],
+     "link": "",
+     "video": "",
+     "part": "Part Four: How do we GO into the world on God's mission?"
+    },
+    {
+     "date": "2022-06-26",
+     "title": "On Mission in the Home",
+     "passage": "",
+     "speakers": [
+      "austin-foxworthy"
+     ],
+     "tags": [
+      "Camp Sunday"
+     ],
+     "link": "",
+     "video": "",
+     "part": "Part Four: How do we GO into the world on God's mission?"
+    },
+    {
+     "date": "2022-07-03",
+     "title": "On Mission to the Ends of the Earth",
+     "passage": "",
+     "speakers": [
+      "mark-teyler"
+     ],
+     "tags": [],
+     "link": "",
+     "video": "",
+     "part": "Part Four: How do we GO into the world on God's mission?"
+    },
+    {
+     "date": "2022-07-10",
+     "title": "Restored to God's Mission",
+     "passage": "",
+     "speakers": [
+      "ryan-suzuki"
+     ],
+     "tags": [],
+     "link": "",
+     "video": "",
+     "part": "Part Four: How do we GO into the world on God's mission?"
+    }
+   ]
+  },
+  {
    "name": "Standalone",
    "verified": "2026-11-30",
    "sermons": [
+    {
+     "date": "2022-04-17",
+     "title": "He Has Risen",
+     "passage": "Matthew 28:1–7",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [
+      "Easter"
+     ],
+     "link": "https://docs.google.com/document/d/1ag3-L1CpeYSJHzLuJgqTdxBNLy829tsHhiBkY5H6UqQ/edit",
+     "video": "",
+     "note": "Listed in A Church that Pleases God; standalone (Danny)."
+    },
+    {
+     "date": "2022-06-05",
+     "title": "Gospel Wrap-up",
+     "passage": "John 3",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [
+      "Celebrate New Life"
+     ],
+     "link": "",
+     "video": "",
+     "note": "Listed in A Church that Pleases God; standalone (Danny). Doc: no notes."
+    },
     {
      "date": "2022-10-23",
      "title": "Return to Your First Love",
