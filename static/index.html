@@ -62,6 +62,8 @@ main{max-width:760px;margin:0 auto;padding:16px}
 .other a{color:inherit}
 .past{opacity:.5}
 .series-row{align-items:center;margin:22px 4px 8px}.series-row .series{margin:0}
+.standalone-row{margin:22px 4px 8px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.card.standalone{border-style:dashed}
 .chip{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:99px;padding:5px 12px;font:inherit;font-size:13px;font-weight:600;white-space:nowrap}.chip.go{background:var(--accent);border-color:var(--accent);color:#fff}
 .inp{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:6px 0}
 textarea.inp{resize:vertical;line-height:1.5}
@@ -276,24 +278,36 @@ function myCard(s, sv) {
   return h + sermonLinks(s) + '</div>';
 }
 
+function guestCard(s) {
+  const past = days(s.date) < 0;
+  return '<div class="card guest' + (past ? ' past' : '') + '"><div class="row">' + tileDate(s.date) + '<div class="grow"><div class="big" style="font-size:17px;margin:0">' + esc(s.title) + '</div>' + (s.passage ? '<div class="small mute">' + esc(s.passage) + '</div>' : '') +
+    '<div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap"><span class="pill">' + esc(s.danny ? "Danny" : (s.who || s.preacher || "TBD")) + '</span>' + (s.tags || []).filter(t => t.toUpperCase() !== "DRAFT").map(t => '<span class="pill">' + esc(t) + '</span>').join("") + '</div>' +
+    (s.link ? '<div class="links"><a href="' + esc(s.link) + '" target="_blank">Open doc</a></div>' : '') + '</div></div></div>';
+}
 function pSermons() {
+  // Standalones (Easter, Celebrate New Life, Christmas Eve) sit outside their series (Danny, Nov 30, 2026):
+  // their own label and a dashed card; the series name shows again when the series picks back up.
   let h = connectCard(), ser = null;
+  const seen = new Set();
   D.sundays.forEach(s => {
-    if (s.series !== ser) {
+    if (s.special) {
+      if (ser !== "standalone") h += '<div class="standalone-row">Standalone</div>';
+      ser = "standalone";
+      h += (s.danny && days(s.date) >= 0 ? myCard(s, seriesStatus(s.series)) : guestCard(s)).replace('class="card', 'class="card standalone');
+      return;
+    }
+    if (s.series !== ser && seen.has(s.series)) {
       ser = s.series;
+      h += '<div class="row series-row"><div class="series grow">' + esc(ser) + '</div></div>';
+    } else if (s.series !== ser) {
+      ser = s.series; seen.add(ser);
       const sv = seriesStatus(ser), r = sv && sv.rough;
       let pill = "";
       if (r) pill = r.ok ? '<span class="pill ok">Drafts ' + span(r.blocks) + '</span>' : '<span class="pill bad">Drafts not covered</span>';
       h += '<div class="row series-row"><div class="series grow">' + esc(ser) + '</div>' + pill + '</div>';
       if (r && !r.ok) h += '<div class="card isred">' + '<b>' + esc(r.label) + '</b><div class="small mute">Due ' + fmt(r.due) + '</div>' + addButtons(r) + '</div>';
     }
-    if (s.danny && days(s.date) >= 0) h += myCard(s, seriesStatus(s.series));
-    else {
-      const past = days(s.date) < 0;
-      h += '<div class="card guest' + (past ? ' past' : '') + '"><div class="row">' + tileDate(s.date) + '<div class="grow"><div class="big" style="font-size:17px;margin:0">' + esc(s.title) + '</div>' + (s.passage ? '<div class="small mute">' + esc(s.passage) + '</div>' : '') +
-        '<div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap"><span class="pill">' + esc(s.danny ? "Danny" : (s.who || s.preacher || "TBD")) + '</span>' + (s.tags || []).filter(t => t.toUpperCase() !== "DRAFT").map(t => '<span class="pill">' + esc(t) + '</span>').join("") + '</div>' +
-        (s.link ? '<div class="links"><a href="' + esc(s.link) + '" target="_blank">Open doc</a></div>' : '') + '</div></div></div>';
-    }
+    h += s.danny && days(s.date) >= 0 ? myCard(s, seriesStatus(s.series)) : guestCard(s);
   });
   const nx = (D.series || []).find(x => x.next);
   if (nx) {
