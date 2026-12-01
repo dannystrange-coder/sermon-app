@@ -2400,6 +2400,80 @@
    ]
   },
   {
+   "name": "Advent Series",
+   "verified": "2026-11-30",
+   "note": "Advent 2022, Isaiah 9:1–7. One shared series doc. The doc's Dec 25 \"Christmas Morning Video\" is left out.",
+   "sermons": [
+    {
+     "date": "2022-11-27",
+     "title": "Hope",
+     "passage": "Isaiah 9:1–2",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [
+      "Advent: Hope"
+     ],
+     "link": "https://docs.google.com/document/d/1s1RdIsRYgUsWK0Rv4_d58ZZnTezlmehFtCVXyfyjv-g/edit#bookmark=id.jmlglyc55hxw",
+     "video": ""
+    },
+    {
+     "date": "2022-12-04",
+     "title": "Peace",
+     "passage": "Isaiah 9:4–7",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [
+      "Advent: Peace"
+     ],
+     "link": "https://docs.google.com/document/d/1s1RdIsRYgUsWK0Rv4_d58ZZnTezlmehFtCVXyfyjv-g/edit#bookmark=id.kdukcuqf1oco",
+     "video": ""
+    },
+    {
+     "date": "2022-12-11",
+     "title": "Joy",
+     "passage": "Isaiah 9:3",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [
+      "Advent: Joy"
+     ],
+     "link": "https://docs.google.com/document/d/1s1RdIsRYgUsWK0Rv4_d58ZZnTezlmehFtCVXyfyjv-g/edit#bookmark=id.ygd6amf8y0fq",
+     "video": ""
+    },
+    {
+     "date": "2022-12-18",
+     "title": "Love",
+     "passage": "",
+     "speakers": [
+      "larry-vold"
+     ],
+     "tags": [
+      "Advent: Love"
+     ],
+     "link": "",
+     "video": "",
+     "note": "Danny was speaking in Livermore."
+    },
+    {
+     "date": "2022-12-24",
+     "title": "The True Light that Gives Light",
+     "passage": "John 1:9",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [
+      "Christmas Eve"
+     ],
+     "link": "https://docs.google.com/document/d/1s1RdIsRYgUsWK0Rv4_d58ZZnTezlmehFtCVXyfyjv-g/edit",
+     "video": "",
+     "note": "Saturday. Doc line pointed at Joy's bookmark; linked to the series doc."
+    }
+   ]
+  },
+  {
    "name": "Standalone",
    "verified": "2026-11-30",
    "sermons": [
