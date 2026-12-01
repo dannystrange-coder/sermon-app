@@ -198,6 +198,7 @@ function groupBlocks(list) {
 function blockRow(g, big) {
   const ss = big ? (g.sermon_ids || []).map(sermonById).filter(Boolean) : [];
   let x = '<div class="brow' + (g.buffer && !g.task ? ' isbuffer' : '') + (g.short_block ? ' isred' : '') + '">' + tileDate(g.start, g.end) + '<div class="grow">' + workHtml(g, big);
+  if ((g.buffers || []).length) x += '<div class="small mute">Buffer if you need it: ' + g.buffers.map(fmt).join(", ") + '</div>';
   if (big && ss.length === 1) x += sermonLinks(ss[0]);
   if (g.short_block) x += '<div class="small bad-text">Not enough time in this block. Extend it to 6 hours.</div>';
   return x + '</div></div>';

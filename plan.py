@@ -51,8 +51,11 @@ def expected_review(day: dt.date) -> dt.date:
     return x
 
 
-def turn_in(day: dt.date) -> dt.datetime:
-    """Sunday sermons: noon the Thursday before. Other days (Christmas Eve): noon three days before."""
+def turn_in(day: dt.date, title: str = "") -> dt.datetime:
+    """Sunday sermons: noon the Thursday before. Christmas Eve (Danny, Nov 30, 2026: no graphics, so it can
+    run late): end of the day before. Other non-Sunday sermons: noon three days before."""
+    if "christmas eve" in title.lower():
+        return dt.datetime.combine(day - dt.timedelta(days=1), dt.time(17, 0))
     if day.weekday() != 6:
         return dt.datetime.combine(day - dt.timedelta(days=3), dt.time(12, 0))
     x = day - dt.timedelta(days=1)
@@ -95,7 +98,7 @@ def deadlines(doc: Dict, today: dt.date, review_days: Optional[Set[str]]) -> Lis
         st = stage_of(s, today)
         out.append(dict(s, stage=st, stage_label=STAGE_LABEL[st], series_start=start.isoformat(),
                         rough_due=(start - dt.timedelta(days=14)).isoformat(), review=rv["date"],
-                        review_question=rv["question"], turn_in=turn_in(day).isoformat()))
+                        review_question=rv["question"], turn_in=turn_in(day, s["title"]).isoformat()))
     return out
 
 
@@ -391,8 +394,22 @@ def week_view(sched: Dict, dl: List[Dict], guests: List[Dict], now: dt.datetime)
     sun = mon + dt.timedelta(days=6)
     by_id = {s["id"]: s for s in dl}
     stat = {s["key"]: s for s in sched["status"]}
-    week = [b for b in sched["blocks"] if mon <= d(b["start"]) <= sun]
-    coming = [b for b in sched["blocks"] if sun < d(b["start"]) <= sun + dt.timedelta(days=14)]
+    # Buffers aren't their own items (Danny, Nov 30, 2026): a free short block between a final and its
+    # turn-in is listed under that final ("Buffer if you need it: Wed, Dec 16"); other free buffers are hidden.
+    finals = [b for b in sched["blocks"] if b.get("kind") == "final" and b.get("task") and b.get("sermon_ids")]
+    for f in finals:
+        f["buffers"] = []
+    for b in sched["blocks"]:
+        if b.get("task") or not b.get("buffer"):
+            continue
+        bs = dt.datetime.fromisoformat(b["start"])
+        fit = [f for f in finals if f["start"] <= b["start"] and f["sermon_ids"][0] in by_id
+               and bs < dt.datetime.fromisoformat(by_id[f["sermon_ids"][0]]["turn_in"])]
+        if fit:
+            max(fit, key=lambda f: f["start"])["buffers"].append(b["start"])
+    shown = [b for b in sched["blocks"] if b.get("task") or not b.get("buffer")]
+    week = [b for b in shown if mon <= d(b["start"]) <= sun]
+    coming = [b for b in shown if sun < d(b["start"]) <= sun + dt.timedelta(days=14)]
     for b in week + coming:
         st = stat.get(b.get("task") or "")
         b["sermon_list"] = [by_id[i] for i in (st["sermons"] if st else []) if i in by_id]
