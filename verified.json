@@ -1,5 +1,5 @@
 {
- "_about": "Sermon records Danny has checked line by line, series by series, working back from today. The database import takes these as correct over whatever the Upcoming Preaching Series doc says. speakers are ids from speakers.json. link = the manuscript Google Doc; empty means there is none. video = the YouTube link; when there is no doc, the video (its captions) is the manuscript.",
+ "_about": "Sermon records Danny has checked line by line, series by series, working back from today. The database import takes these as correct over whatever the Upcoming Preaching Series doc says. speakers are ids from speakers.json. link = the manuscript Google Doc; empty means there is none. video = the YouTube link; when there is no doc, the video (its captions) is the manuscript. no_sermon = a Sunday with no sermon (Serve Day etc.), kept so every Sunday is accounted for.",
  "series": [
   {
    "name": "Life Under the Sun: Ecclesiastes",
@@ -129,9 +129,63 @@
    ]
   },
   {
+   "name": "Sacred Things: A Mini Series in Christian Sacraments",
+   "verified": "2026-11-30",
+   "sermons": [
+    {
+     "date": "2026-08-09",
+     "title": "Sacred Things",
+     "passage": "1 Corinthians 10:1–5",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1HlOD806PBoH6ezlaS_qIpONwoQ7StU4vzygeBIT5qwc/edit",
+     "video": ""
+    },
+    {
+     "date": "2026-08-16",
+     "title": "Into the Water",
+     "passage": "Romans 6:1–5",
+     "speakers": [
+      "austin-payne"
+     ],
+     "tags": [
+      "Celebrate New Life"
+     ],
+     "link": "",
+     "video": "",
+     "note": "Celebrate New Life Sunday that is part of the series (Danny, Nov 30)."
+    },
+    {
+     "date": "2026-08-23",
+     "title": "At the Table",
+     "passage": "1 Corinthians 11:23–26",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1XmVC94AvXM5k3wIY3rBwApldUAzoYRnp2wASTpA7hSE/edit",
+     "video": ""
+    }
+   ]
+  },
+  {
    "name": "Standalone",
    "verified": "2026-11-30",
    "sermons": [
+    {
+     "date": "2026-08-02",
+     "title": "Serve Day",
+     "passage": "",
+     "speakers": [],
+     "tags": [
+      "Serve Day"
+     ],
+     "link": "",
+     "video": "",
+     "no_sermon": true
+    },
     {
      "date": "2026-11-15",
      "title": "Celebrate New Life",
