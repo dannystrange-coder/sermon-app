@@ -742,6 +742,81 @@
    ]
   },
   {
+   "name": "The Hope Within You",
+   "verified": "2026-11-30",
+   "sermons": [
+    {
+     "date": "2025-08-17",
+     "title": "The Power of Worship",
+     "passage": "Isaiah 6",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [
+      "Celebrate New Life"
+     ],
+     "link": "https://docs.google.com/document/d/1vZr1REQfH1Trm9H9B2n-uPivlAjVi33i6YjVKa-ymNQ/edit",
+     "video": "",
+     "note": "Doc tag: CNL - Intro Week. Celebrate New Life Sunday inside the series."
+    },
+    {
+     "date": "2025-08-24",
+     "title": "Renewing Your Calling",
+     "passage": "Luke 5:1–11",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1mbMw_im7k7ihFisjO10LThEuaZ9sjiuXKuXvDbZA5NY/edit",
+     "video": ""
+    },
+    {
+     "date": "2025-08-31",
+     "title": "Ordinary Questions, Extraordinary Opportunity",
+     "passage": "Mark 4:26–29 (cf. 1 Corinthians 3:6–11)",
+     "speakers": [
+      "austin-payne"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/10VYkT-qUKmMD7CiYc4ACoDn7SD3I3wy2nuQxdsQ4b9I/edit",
+     "video": ""
+    },
+    {
+     "date": "2025-09-07",
+     "title": "Creating Golden Opportunities",
+     "passage": "1 Peter 3:8–16",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1Wt5TSIG8KlNIJM5-kGyxefTYeRwz9fp5y_7FpmGqKEc/edit",
+     "video": ""
+    },
+    {
+     "date": "2025-09-14",
+     "title": "Sharing Your Hope",
+     "passage": "Acts 17:22–34",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1cP0sgl986YJMPSQK4Ho7CQAJMvoGfGZ_kd01Ki39PGE/edit",
+     "video": ""
+    },
+    {
+     "date": "2025-09-21",
+     "title": "Inviting Others into the Love of God",
+     "passage": "John 13–17",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1Bx7eiOeh0sYL_C2i32GKrfmwsIQtkX7W2R9BwFHrIVQ/edit",
+     "video": ""
+    }
+   ]
+  },
+  {
    "name": "Advent",
    "verified": "2026-11-30",
    "note": "Advent 2025, through 1 John.",
@@ -929,6 +1004,32 @@
    "name": "Standalone",
    "verified": "2026-11-30",
    "sermons": [
+    {
+     "date": "2025-08-10",
+     "title": "What's Next?",
+     "passage": "Psalm 78",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [
+      "Vision Sunday"
+     ],
+     "link": "https://docs.google.com/document/d/1O6hkZXFXSQU1mx5lNNxJ1b84Gx908rWgUNfsx0NGN7U/edit",
+     "video": "",
+     "note": "Doc heading: \"Vision Sunday (Part One - Vision Casting)\"."
+    },
+    {
+     "date": "2025-09-28",
+     "title": "Serve Day",
+     "passage": "",
+     "speakers": [],
+     "tags": [
+      "Serve Day"
+     ],
+     "link": "",
+     "video": "",
+     "no_sermon": true
+    },
     {
      "date": "2026-03-29",
      "title": "Palm Sunday: What Kind of King?",
