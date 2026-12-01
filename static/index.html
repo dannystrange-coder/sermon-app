@@ -204,7 +204,7 @@ function blockRow(g, big) {
 
 function pToday() {
   const w = D.week; let h = alertsHtml(["urgent", "warn", "question"]) + connectCard();
-  h += '<p class="mute small" style="margin:0 4px 10px">' + short(w.week_start) + ' – ' + short(w.week_end) + '</p>';
+  h += '<h2 style="margin:6px 4px 10px">This week</h2>';
   w.guest_comments.forEach(g => {
     h += '<div class="card"><div class="when">Comments by ' + fmt(g.comment_by) + '</div><div class="big">' + (g.who ? 'Comment on ' + esc(g.who) + '’s sermon' : 'Comment on sermon') + '</div>';
     h += '<div class="small mute">' + esc(g.title) + ' · ' + short(g.date) + ' · review ' + fmt(g.review) + '</div>';
