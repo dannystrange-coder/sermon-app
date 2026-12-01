@@ -15,13 +15,16 @@ import json
 import os
 import re
 import sqlite3
+import threading
 from typing import Dict, List, Optional
 
 import people
 import preaching
+import youtube
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(HERE, "data", "sermons.db")
+_build_lock = threading.Lock()  # refresh and the YouTube pass can both rebuild
 
 SCHEMA = """
 CREATE TABLE speakers (
@@ -39,7 +42,10 @@ CREATE TABLE sermons (
   series_id INTEGER REFERENCES series(id),   -- NULL = standalone
   part TEXT,                          -- block / part / section label inside a series
   link TEXT NOT NULL DEFAULT '',      -- manuscript (Google Doc, handout, slides)
-  video TEXT NOT NULL DEFAULT '',     -- YouTube
+  video TEXT NOT NULL DEFAULT '',     -- YouTube (Danny's, else the app's match)
+  video_checked TEXT NOT NULL DEFAULT '',  -- the video from verified.json, if Danny set one
+  video_source TEXT NOT NULL DEFAULT '',   -- checked | auto | check (a possible match, not used until Danny confirms)
+  video_candidate TEXT NOT NULL DEFAULT '',
   description TEXT NOT NULL DEFAULT '',
   note TEXT NOT NULL DEFAULT '',
   no_sermon INTEGER NOT NULL DEFAULT 0,   -- a Sunday with no sermon (Serve Day)
@@ -116,6 +122,11 @@ def doc_lines() -> List[str]:
 
 def build(path: str = DB_PATH, lines: Optional[List[str]] = None, today: Optional[dt.date] = None) -> Dict:
     """Rebuild the database. Returns a report (counts and anything that needs Danny)."""
+    with _build_lock:
+        return _build(path, lines, today)
+
+
+def _build(path: str, lines: Optional[List[str]], today: Optional[dt.date]) -> Dict:
     today = today or dt.date.today()
     with open(os.path.join(HERE, "verified.json")) as f:
         verified = json.load(f)
@@ -170,10 +181,10 @@ def build(path: str = DB_PATH, lines: Optional[List[str]] = None, today: Optiona
                                                   grp.get("note", ""), 1)
         for x in grp["sermons"]:
             sid = con.execute(
-                "INSERT INTO sermons(date,title,passage,series_id,part,link,video,note,no_sermon,unknown,checked,source)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?,1,'verified')",
+                "INSERT INTO sermons(date,title,passage,series_id,part,link,video,video_checked,note,no_sermon,unknown,checked,source)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,1,'verified')",
                 (x["date"], x.get("title", ""), x.get("passage", ""), ser, x.get("part"), x.get("link", ""),
-                 x.get("video", ""), x.get("note", ""), int(bool(x.get("no_sermon"))),
+                 x.get("video", ""), x.get("video", ""), x.get("note", ""), int(bool(x.get("no_sermon"))),
                  int(bool(x.get("unknown")) or (not x.get("title") and not x.get("no_sermon"))))).lastrowid
             add_speakers(sid, x.get("speakers", []), x["date"])
             add_tags(sid, x.get("tags", []))
@@ -213,6 +224,27 @@ def build(path: str = DB_PATH, lines: Optional[List[str]] = None, today: Optiona
                 tags.append("Celebrate New Life")
             add_tags(sid, tags)
 
+    # 3. YouTube: matched videos and caption transcripts (youtube.py keeps them in data/youtube.json)
+    yt = youtube.load()
+    for date, m in (yt.get("matches") or {}).items():
+        url = "https://www.youtube.com/watch?v=" + m["video"]
+        if m["how"] == "check":
+            con.execute("UPDATE sermons SET video_candidate=?, video_source='check' WHERE date=? AND video=''", (url, date))
+            continue
+        con.execute("UPDATE sermons SET video=CASE WHEN video='' THEN ? ELSE video END, video_source=? WHERE date=?",
+                    (url, m["how"], date))
+        tp = youtube.transcript_path(m["video"])
+        if os.path.exists(tp):
+            with open(tp) as f:
+                text = f.read()
+            kind = ((yt.get("captions") or {}).get(m["video"]) or {}).get("kind") or ""
+            for r in con.execute("SELECT id, title, passage FROM sermons WHERE date=? AND no_sermon=0", (date,)).fetchall():
+                con.execute("INSERT OR REPLACE INTO manuscripts VALUES (?,?,?,?)",
+                            (r[0], text, "youtube captions" + (" (%s)" % kind if kind else ""),
+                             ((yt.get("captions") or {}).get(m["video"]) or {}).get("fetched")))
+                if fts:
+                    con.execute("INSERT INTO manuscripts_fts(rowid, title, passage, text) VALUES (?,?,?,?)",
+                                (r[0], r[1], r[2], text))
     con.execute("INSERT INTO meta VALUES ('built', ?)", (dt.datetime.now().isoformat(timespec="seconds"),))
     con.execute("INSERT INTO meta VALUES ('last_checked', ?)", (last_checked,))
     con.execute("INSERT INTO meta VALUES ('fts', ?)", ("1" if fts else "0",))
@@ -228,6 +260,9 @@ def build(path: str = DB_PATH, lines: Optional[List[str]] = None, today: Optiona
         unknown=[r[0] for r in con.execute("SELECT date FROM sermons WHERE unknown=1 ORDER BY date")],
         speakers=q("SELECT COUNT(*) FROM speakers"), tags=q("SELECT COUNT(*) FROM tags"),
         with_link=q("SELECT COUNT(*) FROM sermons WHERE link<>''"),
+        with_video=q("SELECT COUNT(*) FROM sermons WHERE video<>''"),
+        video_to_check=q("SELECT COUNT(*) FROM sermons WHERE video_source='check'"),
+        manuscripts=q("SELECT COUNT(*) FROM manuscripts"),
         missing_sundays=_missing_sundays(con, "2021-09-12", last_checked))
     con.close()
     os.replace(tmp, path)

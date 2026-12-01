@@ -20,6 +20,7 @@ import people
 import plan
 import preaching
 import slack
+import youtube
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, "data")
@@ -152,7 +153,19 @@ def warmer() -> None:
             sync_calendar()
         except Exception as e:
             status["calendar_sync_error"] = "%s: %s" % (type(e).__name__, str(e)[:300])
+        if not youtube.status["running"]:  # sermon videos and captions, at most hourly, in its own thread
+            threading.Thread(target=_youtube, name="youtube", daemon=True).start()
         time.sleep(300)
+
+
+def _youtube() -> None:
+    try:
+        r = youtube.run()
+        status["youtube"] = r
+        if r.get("fetched"):
+            db.build(lines=(_read_json(CACHE, {}) or {}).get("lines"))
+    except Exception as e:
+        status["youtube_error"] = "%s: %s" % (type(e).__name__, str(e)[:300])
 
 
 def block_title(b: Dict, by_id: Dict[str, Dict]) -> str:
