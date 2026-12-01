@@ -1,0 +1,168 @@
+{
+ "_about": "Sermon records Danny has checked line by line, series by series, working back from today. The database import takes these as correct over whatever the Upcoming Preaching Series doc says. speakers are ids from speakers.json. link = the manuscript Google Doc; empty means there is none. video = the YouTube link; when there is no doc, the video (its captions) is the manuscript.",
+ "series": [
+  {
+   "name": "Life Under the Sun: Ecclesiastes",
+   "verified": "2026-11-30",
+   "sermons": [
+    {
+     "date": "2026-08-30",
+     "title": "Nothing Ever Changes",
+     "passage": "Ecclesiastes 1:1–11",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/12viWWcFrRCaWV1qlT2fO_BJqtYILOUL80NWrUvoYcqo/edit",
+     "video": ""
+    },
+    {
+     "date": "2026-09-06",
+     "title": "Nothing You Do Pays Off",
+     "passage": "Ecclesiastes 1:12–2:26",
+     "speakers": [
+      "charles-homer"
+     ],
+     "tags": [],
+     "link": "",
+     "video": ""
+    },
+    {
+     "date": "2026-09-13",
+     "title": "You Can't See What God Is Doing",
+     "passage": "Ecclesiastes 3:1–22",
+     "speakers": [
+      "austin-payne"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1gcbbPR4yESLuutAyb-9hic7SI9tx6si2sv76IG96AaE/edit",
+     "video": ""
+    },
+    {
+     "date": "2026-09-20",
+     "title": "Work is Unfair and Lonely",
+     "passage": "Ecclesiastes 4:1–16",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1Ea8MzybzSq45CFOP1X8Bni6w5VTSHvsHWFE81sacGsU/edit",
+     "video": ""
+    },
+    {
+     "date": "2026-09-27",
+     "title": "Don't Try to Impress God",
+     "passage": "Ecclesiastes 5:1–7",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/15KlAIsFFwiddOj1tDx09emMmzFdBCdOgBVSHxzWPAS8/edit",
+     "video": ""
+    },
+    {
+     "date": "2026-10-04",
+     "title": "Don't Count on Wealth to Satisfy You",
+     "passage": "Ecclesiastes 5:8–6:9",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1YDr94_q8ssT-IQ2G_o6XRtAtbviTLZEOWgKaD_Y47Xw/edit",
+     "video": ""
+    },
+    {
+     "date": "2026-10-11",
+     "title": "Don't Bet Your Life on Being Good",
+     "passage": "Ecclesiastes 6:10–7:29",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1i2d347d1myaCpG5srAn6JDzE4VYQzF3oaPfjKug6mak/edit",
+     "video": ""
+    },
+    {
+     "date": "2026-10-18",
+     "title": "Learn to Live in an Unjust World",
+     "passage": "Ecclesiastes 8:1–17",
+     "speakers": [
+      "austin-payne"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1zVORrVcKS0zpn7wANYfxgVsKz6XyJJaob_2fqEw799U/edit",
+     "video": ""
+    },
+    {
+     "date": "2026-10-25",
+     "title": "Enjoy Life",
+     "passage": "Ecclesiastes 9:1–10:1",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/17Lpr7R7Fzet_fxXwu66HGOKMbBYLOqJ96Iv0Y7MAe58/edit",
+     "video": ""
+    },
+    {
+     "date": "2026-11-01",
+     "title": "Pursue Wisdom",
+     "passage": "Ecclesiastes 10:2–11:6",
+     "speakers": [
+      "austin-payne"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1zniWFrgg19ZzdRbfG2UrbbhQvn2_PHxHvrXeDI5pASU/edit",
+     "video": ""
+    },
+    {
+     "date": "2026-11-08",
+     "title": "Remember God",
+     "passage": "Ecclesiastes 11:7–12:8",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1sRD1LLgM8c9CckFArqM-Wk-0IIQTwht4U5Oa5-tx27I/edit",
+     "video": ""
+    }
+   ]
+  },
+  {
+   "name": "Standalone",
+   "verified": "2026-11-30",
+   "sermons": [
+    {
+     "date": "2026-11-15",
+     "title": "Celebrate New Life",
+     "passage": "",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [
+      "Celebrate New Life"
+     ],
+     "link": "",
+     "note": "The doc had it as Fear God (Ecclesiastes 12:9–14) in Life Under the Sun; Danny didn't use that passage. No manuscript doc; the YouTube video is the manuscript. Video link to fill in.",
+     "video": ""
+    },
+    {
+     "date": "2026-11-22",
+     "title": "Offering Thanksgiving",
+     "passage": "Luke 17; Philippians 4",
+     "speakers": [
+      "danny-strange",
+      "ryan-suzuki",
+      "pattie-krohn"
+     ],
+     "tags": [
+      "Thanksgiving",
+      "Start of Year-End Giving"
+     ],
+     "link": "https://docs.google.com/document/d/1M5caLJmCwkYOwADWW34-ocFr8IVLpM5MThfOceJy_7g/edit",
+     "video": ""
+    }
+   ]
+  }
+ ]
+}
