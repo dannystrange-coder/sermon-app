@@ -180,7 +180,7 @@ function workHtml(b, big) {
   // what a block (or a run of blocks) is for: a tag plus the thing itself
   if (!b.task) return b.buffer ? '<span class="tag buffer">Buffer</span><div class="what mute">Catch up if needed</div>' : '<span class="tag open">Open</span><div class="what mute">Get ahead</div>';
   const ss = (b.sermon_ids || []).map(sermonById).filter(Boolean);
-  if (b.kind === "rough" && b.task === "rough:" + b.series) return '<span class="tag drafts">Drafts</span><div class="what">' + esc(b.series) + '</div>' + (big ? '<div class="small mute">' + ss.map(x => short(x.date) + ' ' + esc(x.title)).join(" · ") + '</div>' : '<div class="small mute">' + ss.length + ' sermon' + (ss.length === 1 ? '' : 's') + '</div>');
+  if (b.kind === "rough" && b.task === "rough:" + b.series) return '<span class="tag drafts">Drafts</span><div class="what">' + esc(b.series) + '</div>' + (big ? '<div class="small mute">' + ss.map(x => short(x.date) + ' ' + esc(x.title)).join(" · ") + '</div>' : '<div class="small mute">' + (ss.length ? ss.length + ' sermon' + (ss.length === 1 ? '' : 's') : 'Prep week') + '</div>');
   const x = ss[0];
   const tag = b.kind === "rough" ? '<span class="tag drafts">Draft</span>' : '<span class="tag final">Final</span>';
   return tag + (x ? '<div class="what">For ' + fmt(x.date) + '</div><div class="small mute">' + esc(x.title) + '</div>' : '');
@@ -294,6 +294,12 @@ function pSermons() {
         (s.link ? '<div class="links"><a href="' + esc(s.link) + '" target="_blank">Open doc</a></div>' : '') + '</div></div></div>';
     }
   });
+  const nx = (D.series || []).find(x => x.next);
+  if (nx) {
+    const r = nx.rough;
+    h += '<div class="row series-row"><div class="series grow">Next series</div>' + (r.ok ? '<span class="pill ok">Prep ' + span(r.blocks) + '</span>' : '<span class="pill bad">No prep blocks</span>') + '</div>';
+    h += '<div class="card' + (r.ok ? '' : ' isred') + '"><b>Starts ' + fmt(nx.start) + '</b><div class="small mute">Prep week by ' + fmt(r.due) + '</div>' + addButtons(r) + '</div>';
+  }
   return h + '<p class="tiny mute">From the Upcoming Preaching Series doc · read ' + esc(D.fetched || "") + '</p>';
 }
 

@@ -23,6 +23,8 @@ ROUGH_PER_DAY_NEXT = 1.0    # each extra day adds about one (2 days 3-4, 3 days 
 DAY_HOURS = 6.0
 FULL_BLOCK = 5.5            # a block this long or longer is a drafting day; shorter ones are buffers
 MIN_BLOCK_HOURS = 2.5       # shorter than this doesn't count at all
+NEXT_SERIES = "Next series"   # placeholder for whatever follows the last sermon in the doc
+NEXT_SERIES_DAYS = 3          # a prep week (Mon, Wed, Thu) of 6-hour blocks
 ROUGH_WINDOW_DAYS = 28      # a draft batch only counts blocks in the 4 weeks before it's due (no drafting months early)
 STAGE_LABEL = {"not_started": "Not started", "rough": "Draft done", "final": "Final done",
                "preached": "Preached"}
@@ -134,6 +136,45 @@ def tasks(dl: List[Dict], now: dt.datetime) -> List[Dict]:
     return out
 
 
+def next_series(doc: Dict, now: dt.datetime) -> Optional[Dict]:
+    """Danny, Nov 30, 2026: there's always a next series, planned or not. It starts the Sunday after the last
+    dated sermon in the preaching doc; it needs a prep week of 6-hour blocks in the 4 weeks before its drafts
+    are due (start - 14 days). Once a series is published, the next one moves out past it."""
+    if not doc["sermons"]:
+        return None
+    last = max(d(s["date"]) for s in doc["sermons"])
+    start = last + dt.timedelta(days=(6 - last.weekday()) or 7)
+    due = start - dt.timedelta(days=14)
+    if dt.datetime.combine(due, dt.time(17, 0)) < now:
+        return None
+    return {"kind": "rough", "key": "rough:" + NEXT_SERIES, "series": NEXT_SERIES, "sermons": [],
+            "label": "Drafts: next series (prep week)", "hours": NEXT_SERIES_DAYS * DAY_HOURS,
+            "days": NEXT_SERIES_DAYS, "start": _rough_start(due, now),
+            "due": dt.datetime.combine(due, dt.time(17, 0)), "after": None, "series_start": start.isoformat()}
+
+
+def cover_next(sched: Dict, nx: Dict, now: dt.datetime) -> None:
+    """The next series only gets 6-hour blocks nothing real needs: free full blocks in its window, latest
+    first, until it has a prep week. Adds its status (and the blocks' labels) to sched."""
+    free = [b for b in sched["blocks"] if not b.get("task") and not b.get("buffer")
+            and dt.datetime.fromisoformat(b["start"]) >= nx["start"] and dt.datetime.fromisoformat(b["end"]) <= nx["due"]]
+    got, used = 0.0, []
+    for b in sorted(free, key=lambda x: x["start"], reverse=True):
+        if got >= nx["hours"] * 0.9:
+            break
+        used.append(b)
+        got += b["hours"]
+    for b in used:
+        b.update(task=nx["key"], label=nx["label"], kind="rough", series=nx["series"], late=False,
+                 short_block=False, sermon_ids=[])
+    ok = got >= nx["hours"] * 0.9
+    sched["status"].append({"key": nx["key"], "label": nx["label"], "kind": "rough", "series": nx["series"],
+                            "sermons": [], "due": nx["due"].isoformat(), "start": nx["start"].isoformat(timespec="minutes"),
+                            "hours": nx["hours"], "short_hours": round(max(0.0, nx["hours"] - got), 1),
+                            "finished": None, "ok": ok, "uses_buffer": False,
+                            "blocks": sorted(b["start"] for b in used), "series_start": nx["series_start"]})
+
+
 def _hours(b: Dict) -> float:
     return (dt.datetime.fromisoformat(b["end"]) - dt.datetime.fromisoformat(b["start"])).total_seconds() / 3600
 
@@ -188,7 +229,7 @@ def schedule(task_list: List[Dict], blocks: List[Dict], now: dt.datetime,
                        "hours": t["hours"], "short_hours": round(max(0.0, rem[t["key"]]), 1),
                        "finished": fin.isoformat() if fin else None, "ok": fin is not None and fin <= t["due"],
                        "uses_buffer": any(x["buffer"] for x in used[t["key"]]),
-                       "blocks": [x["start"] for x in used[t["key"]]]})
+                       "blocks": [x["start"] for x in used[t["key"]]], "series_start": t.get("series_start")})
     status.sort(key=lambda x: x["due"])
     return {"blocks": assigned, "status": status}
 
@@ -273,6 +314,10 @@ def series_view(doc: Dict, dl: List[Dict], sched: Dict) -> List[Dict]:
                   "draft": by_key.get("rough:" + s["id"]) if s.get("special") else None} for s in mine]
         out.append({"name": x["name"], "start": x["start"], "rough": by_key.get("rough:" + x["name"]),
                     "rough_due": mine[0]["rough_due"], "items": items})
+    nx = by_key.get("rough:" + NEXT_SERIES)
+    if nx:
+        out.append({"name": NEXT_SERIES, "start": nx.get("series_start"), "rough": nx, "next": True,
+                    "rough_due": nx["due"][:10], "items": []})
     return out
 
 
@@ -311,6 +356,11 @@ def alerts(dl: List[Dict], sched: Dict, now: dt.datetime) -> List[Dict]:
         due = d(s["due"])
         n = len(s["sermons"])
         first = by_id.get(s["sermons"][0]) if s["sermons"] else None
+        if s["series"] == NEXT_SERIES:
+            st = d(s["series_start"])
+            out.append({"level": "warn", "text": "No prep blocks yet for the next series (starts %s). Block a prep week by %s %s." % (
+                _md(st), due.strftime("%a"), _md(due)), "link": "#sermons"})
+            continue
         if s["key"] == "rough:" + s["series"]:
             what = "%s drafts (%d sermon%s, starts %s)" % (s["series"], n, "" if n == 1 else "s",
                                                            _md(d(first["series_start"])) if first else "")

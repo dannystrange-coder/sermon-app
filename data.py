@@ -239,6 +239,9 @@ def build() -> Dict:
     dl = plan.deadlines(doc, n.date(), review_days)
     tl = plan.tasks(dl, n)
     sched = plan.plan_schedule(tl, c.get("blocks", []), n)
+    nx = plan.next_series(doc, n)
+    if nx:
+        plan.cover_next(sched, nx, n)
     short = [s for s in sched["status"] if not s["ok"]]
     sugg = plan.suggest_days(short, c.get("busy", []), c.get("blocks", []), n)
     for s in sched["status"]:
