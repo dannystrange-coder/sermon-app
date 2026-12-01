@@ -26,6 +26,7 @@ MIN_BLOCK_HOURS = 2.5       # shorter than this doesn't count at all
 NEXT_SERIES = "Next series"   # placeholder for whatever follows the last sermon in the doc
 NEXT_SERIES_DAYS = 3          # a prep week (Mon, Wed, Thu) of 6-hour blocks
 ROUGH_WINDOW_DAYS = 28      # a draft batch only counts blocks in the 4 weeks before it's due (no drafting months early)
+COMING_DAYS = 30            # Coming up on This week: the next 30 days of prep (Danny, Nov 30, 2026)
 STAGE_LABEL = {"not_started": "Not started", "rough": "Draft done", "final": "Final done",
                "preached": "Preached"}
 
@@ -388,7 +389,7 @@ def alerts(dl: List[Dict], sched: Dict, now: dt.datetime) -> List[Dict]:
 
 def week_view(sched: Dict, dl: List[Dict], guests: List[Dict], now: dt.datetime) -> Dict:
     """This week (Mon-Sun): prep blocks and what each is for, guest sermons to comment on.
-    Coming up: prep blocks in the two weeks after this one."""
+    Coming up: prep blocks after this week, through the next 30 days."""
     today = now.date()
     mon = today - dt.timedelta(days=today.weekday())
     sun = mon + dt.timedelta(days=6)
@@ -409,7 +410,7 @@ def week_view(sched: Dict, dl: List[Dict], guests: List[Dict], now: dt.datetime)
             max(fit, key=lambda f: f["start"])["buffers"].append(b["start"])
     shown = [b for b in sched["blocks"] if b.get("task") or not b.get("buffer")]
     week = [b for b in shown if mon <= d(b["start"]) <= sun]
-    coming = [b for b in shown if sun < d(b["start"]) <= sun + dt.timedelta(days=14)]
+    coming = [b for b in shown if sun < d(b["start"]) <= today + dt.timedelta(days=COMING_DAYS)]
     for b in week + coming:
         st = stat.get(b.get("task") or "")
         b["sermon_list"] = [by_id[i] for i in (st["sermons"] if st else []) if i in by_id]
