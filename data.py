@@ -14,6 +14,7 @@ try:
 except ImportError:  # pragma: no cover
     ZoneInfo = None
 
+import db
 import google_api
 import people
 import plan
@@ -118,6 +119,11 @@ def refresh() -> Dict:
                 status["slack_error"] = "%s: %s" % (type(e).__name__, str(e)[:300])
                 out["slack_posts"] = (_read_json(CACHE, {}) or {}).get("slack_posts", [])
         _write_json(CACHE, out)
+        try:  # the sermon database is rebuilt from verified.json + this doc read; never let it block the app
+            status["db"] = {k: v for k, v in db.build(lines=out["lines"]).items() if k != "missing_sundays"}
+            status["db_error"] = None
+        except Exception as e:
+            status["db_error"] = "%s: %s" % (type(e).__name__, str(e)[:300])
         status["last_refresh"] = out["fetched"]
         return out
 
