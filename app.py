@@ -16,6 +16,11 @@ Endpoints
   POST /api/devotional/section {"name", "title", "status": planning|ready}
   POST /api/devotional/draft   {"name", "title"}  draft the preaching doc block for a section (+ where it goes)
   POST /api/devotional/publish {"name", "title", "block"}  insert it into the preaching doc
+  GET  /api/drafts?series=NAME   Draft wizard: Danny's series, his notes, commentaries, Claude's work
+  POST /api/drafts/pick        {"series"}  which series the wizard is on
+  POST /api/drafts/note        {"series", "date" (empty = series note), "field", "value"}
+  POST /api/drafts/commentary  {"series", "date", "id" (empty = new), "label", "text", "delete"}
+  POST /api/drafts/run         {"series", "date", "kind": resources|brief|onepage|draft}  starts a Claude job
   GET  /api/status      what the server is doing (no secrets)
   GET  /auth/google     start the Google sign-in (danny@3crosses.church)
   GET  /auth/youtube    second sign-in, as the 3Crosses Church channel (caption downloads)
@@ -50,6 +55,7 @@ from starlette.concurrency import run_in_threadpool  # noqa: E402
 import access  # noqa: E402
 import claude_api  # noqa: E402
 import devotional  # noqa: E402
+import drafts  # noqa: E402
 import publish  # noqa: E402
 import data  # noqa: E402
 import google_api  # noqa: E402
@@ -219,6 +225,54 @@ def api_dev_publish(body: Dict = Body(...)) -> JSONResponse:
     except Exception as e:
         return JSONResponse({"error": "%s: %s" % (type(e).__name__, str(e)[:300])}, status_code=500)
     return _dev()
+
+
+def _drafts(name: str) -> JSONResponse:
+    c = data.cached()
+    return JSONResponse(drafts.view(name, c.get("lines", []), data.now().date()))
+
+
+@app.get("/api/drafts")
+def api_drafts(series: str = "") -> JSONResponse:
+    return _drafts(series)
+
+
+@app.post("/api/drafts/pick")
+def api_drafts_pick(body: Dict = Body(...)) -> JSONResponse:
+    drafts.pick(str(body.get("series", "")))
+    return _drafts(str(body.get("series", "")))
+
+
+@app.post("/api/drafts/note")
+def api_drafts_note(body: Dict = Body(...)) -> JSONResponse:
+    name = str(body.get("series", ""))
+    try:
+        drafts.save_note(name, str(body.get("date", "")), str(body.get("field", "")), str(body.get("value", "")))
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+    return _drafts(name)
+
+
+@app.post("/api/drafts/commentary")
+def api_drafts_commentary(body: Dict = Body(...)) -> JSONResponse:
+    name = str(body.get("series", ""))
+    drafts.save_commentary(name, str(body.get("date", "")), str(body.get("id", "")), str(body.get("label", "")),
+                           str(body.get("text", "")), bool(body.get("delete")))
+    return _drafts(name)
+
+
+@app.post("/api/drafts/run")
+def api_drafts_run(body: Dict = Body(...)) -> JSONResponse:
+    name, kind = str(body.get("series", "")), str(body.get("kind", ""))
+    if not claude_api.configured():
+        return JSONResponse({"error": "ANTHROPIC_API_KEY isn't set on the Mac mini yet"}, status_code=400)
+    if kind == "draft" and not google_api.connected():
+        return JSONResponse({"error": "Not signed in to Google"}, status_code=400)
+    try:
+        drafts.start(name, str(body.get("date", "")), kind, data.cached().get("lines", []), data.now().date())
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+    return _drafts(name)
 
 
 @app.get("/api/status")

@@ -1,6 +1,6 @@
 """Calls Claude (Anthropic API). ANTHROPIC_API_KEY in .env on the Mac mini; CLAUDE_MODEL to change the model."""
 import os
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 import requests
 
@@ -23,11 +23,28 @@ def configured() -> bool:
     return bool(os.environ.get("ANTHROPIC_API_KEY"))
 
 
-def chat(system: str, messages: List[Dict], max_tokens: int = 2000) -> str:
-    r = requests.post("https://api.anthropic.com/v1/messages", timeout=180, headers={
-        "x-api-key": os.environ["ANTHROPIC_API_KEY"], "anthropic-version": "2023-06-01",
-        "content-type": "application/json"},
-        json={"model": MODEL, "max_tokens": max_tokens, "system": system, "messages": messages})
-    if r.status_code >= 400:
-        raise RuntimeError("Claude API %s: %s" % (r.status_code, r.text[:300]))
-    return "".join(b.get("text", "") for b in r.json().get("content", []) if b.get("type") == "text").strip()
+def chat(system: str, messages: List[Dict], max_tokens: int = 2000, tools: Optional[List[Dict]] = None,
+         timeout: int = 180) -> str:
+    """One answer from Claude. tools: e.g. WEB_SEARCH (server-side; Claude searches and reads on its own).
+    A long web-search turn can come back as stop_reason "pause_turn"; it is continued until it finishes."""
+    msgs = list(messages)
+    text = ""
+    for _ in range(6):
+        body = {"model": MODEL, "max_tokens": max_tokens, "system": system, "messages": msgs}
+        if tools:
+            body["tools"] = tools
+        r = requests.post("https://api.anthropic.com/v1/messages", timeout=timeout, headers={
+            "x-api-key": os.environ["ANTHROPIC_API_KEY"], "anthropic-version": "2023-06-01",
+            "content-type": "application/json"}, json=body)
+        if r.status_code >= 400:
+            raise RuntimeError("Claude API %s: %s" % (r.status_code, r.text[:300]))
+        out = r.json()
+        content = out.get("content", [])
+        text += "".join(b.get("text", "") for b in content if b.get("type") == "text")
+        if out.get("stop_reason") != "pause_turn":
+            break
+        msgs = msgs + [{"role": "assistant", "content": content}]
+    return text.strip()
+
+
+WEB_SEARCH = {"type": "web_search_20250305", "name": "web_search", "max_uses": 10}

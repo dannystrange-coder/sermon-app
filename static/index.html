@@ -115,6 +115,30 @@ nav a.on{color:var(--accent)}
 .loading:after{content:"";display:block;height:100%;width:30%;background:var(--accent);animation:ld 1s infinite linear;transform:translateX(-100%)}
 @keyframes ld{to{transform:translateX(400%)}}
 .hide{display:none}
+.steps a{display:flex;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line);text-decoration:none;color:var(--ink)}
+.steps a:first-child{border-top:0}.steps .grow{flex:1}
+.steps .n{flex:none;width:28px;height:28px;border-radius:99px;background:var(--panel);color:var(--mute);display:grid;place-items:center;font-size:13px;font-weight:600}
+.steps .n.ok{background:var(--good-soft);color:var(--good)}
+.q{font-size:14px;color:var(--mute);margin:2px 0}
+.md h3{font-family:"Libre Caslon Text",Georgia,serif;font-weight:400;font-size:18px;margin:18px 0 6px}.md h4{font-size:15px;margin:14px 0 4px}
+.md p{margin:6px 0}.md ul{margin:4px 0;padding-left:20px}.md mark{background:light-dark(#fff3a0,#5a4d12);color:inherit}
+.scripture{font-family:"Libre Caslon Text",Georgia,serif;font-size:16px;line-height:1.6;white-space:pre-wrap}
+.res{border-top:1px solid var(--line);padding:10px 0}.res:first-child{border-top:0}
+.one{background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:22px}
+.one .hd{display:flex;justify-content:space-between;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.one h1{margin:6px 0 2px}.one .ref{color:var(--mute);margin-bottom:14px}
+.one .qq{font-family:"Libre Caslon Text",Georgia,serif;font-size:19px;line-height:1.35;border-left:3px solid var(--gold);padding:2px 0 2px 12px;margin:12px 0 16px}
+.one .lab{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);margin:14px 0 6px}
+.one .thm{display:grid;grid-template-columns:1fr 1fr;gap:10px}.one .thm div,.one .per{background:var(--panel);border-radius:10px;padding:10px 12px;font-size:14px}
+.one .thm b,.one .per b{display:block;font-size:11.5px;color:var(--mute);text-transform:uppercase;letter-spacing:.05em;margin-bottom:2px}
+.one .assert{font-weight:600}
+.one .who{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.one .per .ba{font-size:13px;color:var(--mute);margin-top:4px}
+.one .chunk{display:grid;grid-template-columns:24px 1fr;gap:8px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}.one .chunk:first-of-type{border-top:0}
+.one .chunk i{font-style:normal;font-weight:700;color:var(--gold)}
+.one .ft{margin-top:14px;font-size:13px;color:var(--mute);display:grid;gap:4px}
+@media (max-width:560px){.one .who{grid-template-columns:1fr}.one .thm{grid-template-columns:1fr}}
+@media print{.top,nav,.noprint{display:none!important}body{background:#fff;padding:0;color-scheme:light}main{max-width:none;padding:0}
+ .one{border:0;padding:0;font-size:12.5px}.one .who{grid-template-columns:repeat(3,1fr)}.one .thm{grid-template-columns:1fr 1fr}.card{border:0;padding:0}}
 </style>
 </head>
 <body>
@@ -125,6 +149,7 @@ nav a.on{color:var(--accent)}
   <a href="#today" data-p="today"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>This week</a>
   <a href="#sermons" data-p="sermons"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Sermons</a>
   <a href="#devotional" data-p="devotional"><svg viewBox="0 0 24 24"><path d="M12 6c-2-1.5-5-2-8-1.8v13c3-.2 6 .3 8 1.8 2-1.5 5-2 8-1.8v-13c-3-.2-6 .3-8 1.8z"/><path d="M12 6v13"/></svg>Devotional</a>
+  <a href="#drafts" data-p="drafts"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M14 6l4 4"/></svg>Drafts</a>
 </nav>
 <script>
 let D = null;
@@ -149,7 +174,7 @@ async function api(path, body) {
   } finally { $("#ld").classList.add("hide"); }
 }
 async function load() { try { D = await api("/api/data"); render(); } catch (e) { $("#main").innerHTML = '<div class="card">Couldn\'t load: ' + esc(e.message) + '</div>'; } }
-async function refresh() { $("#rf").textContent = "…"; try { D = await api("/api/refresh", {}); if (location.hash.startsWith("#devotional")) DV = await api("/api/devotional"); render(); } finally { $("#rf").textContent = "Refresh"; } }
+async function refresh() { $("#rf").textContent = "…"; try { D = await api("/api/refresh", {}); if (location.hash.startsWith("#devotional")) DV = await api("/api/devotional"); if (location.hash.startsWith("#drafts") && DR) DR = await api("/api/drafts?series=" + encodeURIComponent((DR.current || {}).name || "")); render(); } finally { $("#rf").textContent = "Refresh"; } }
 
 function sermonLinks(s) {
   const l = [];
@@ -485,7 +510,214 @@ function pDevotional() {
   return h + '</div>';
 }
 
-const PAGES = {today: ["This week", pToday], sermons: ["Sermons", pSermons], devotional: ["Devotional", pDevotional]};
+
+// ---- Drafts (Draft wizard, Danny, Dec 1, 2026) ----
+let DR = null, drOpen = null, drTimer = null;
+const DSTEPS = [
+  {k: "commentaries", t: "Commentaries"},
+  {k: "resources", t: "Resources", job: "resources", go: "Find resources", redo: "Search again"},
+  {k: "briefs", t: "Study briefs", job: "brief", go: "Write study brief", redo: "Rewrite"},
+  {k: "teaching", t: "Teaching notes", note: "teaching", q: ["How will you structure the passage?", "What argument are you making?", "What are you teaching as you walk through it?"]},
+  {k: "arc", t: "Series arc", series: "arc", q: ["Where is the series going, sermon by sermon?"]},
+  {k: "theme", t: "Theme notes", note: "theme", q: ["What is this sermon about?", "What are you asserting about what it’s about?"]},
+  {k: "character", t: "Character notes", note: "character", q: ["Who is this sermon primarily for? Describe them.", "Who are the two secondary listeners?", "Where does the sermon meet them? Where are they before it, and where are they after?"]},
+  {k: "goals", t: "Series goals"},
+  {k: "onepage", t: "One-page briefs", job: "onepage", go: "Make one-page brief", redo: "Remake"},
+  {k: "walkthrough", t: "Walk-through summary", note: "walkthrough", q: ["After walking the text, where does this sermon go?"]},
+  {k: "draft", t: "Rough drafts", job: "draft", go: "Make rough draft", redo: "Remake (rewrites the same doc)"},
+];
+const JOBKEY = {resources: "resources", brief: "brief", onepage: "onepage", draft: "draft"};
+async function loadDrafts(name) {
+  try { DR = await api("/api/drafts" + (name ? "?series=" + encodeURIComponent(name) : "")); } catch (e) { DR = {error: e.message}; }
+  render();
+}
+const drSer = () => DR && DR.current;
+const drX = date => ((DR.store || {}).sermons || {})[date] || {commentaries: [], jobs: {}};
+function drDone(st, s) {
+  const x = drX(s.date), store = DR.store || {};
+  if (st.k === "commentaries") return x.commentaries.length > 0;
+  if (st.job) return !!x[st.job];
+  if (st.note) return !!(x[st.note] || "").trim();
+  return false;
+}
+function drStepState(st) {
+  const ss = drSer().sermons, store = DR.store || {};
+  if (st.series) return (store[st.series] || "").trim() ? "Done" : "";
+  if (st.k === "goals") return (store.comm || "").trim() && (store.homiletic || "").trim() ? "Done" : "";
+  const n = ss.filter(s => drDone(st, s)).length;
+  return n === ss.length ? "Done" : n ? n + " of " + ss.length : "";
+}
+function drWorking() { const ss = drSer() ? drSer().sermons : []; return ss.some(s => Object.values(drX(s.date).jobs || {}).some(j => j.status === "working")); }
+function drPoll() {
+  clearTimeout(drTimer);
+  if (location.hash.startsWith("#drafts") && drWorking()) drTimer = setTimeout(() => loadDrafts(drSer().name), 5000);
+}
+async function drPost(path, body) {
+  try { DR = await api(path, Object.assign({series: drSer().name}, body)); }
+  catch (e) { alert(e.message.replace(/^\d+ /, "").replace(/^\{"error":"(.*)"\}$/, "$1")); }
+  render();
+}
+async function drSave(id, date, field) {
+  const el = $("#" + id); el.dataset.dirty = "";
+  await drPost("/api/drafts/note", {date, field, value: el.value});
+}
+async function drRun(date, kind) { await drPost("/api/drafts/run", {date, kind}); }
+async function drRunAll(kind) {
+  for (const s of drSer().sermons) DR = await api("/api/drafts/run", {series: drSer().name, date: s.date, kind}).catch(e => { alert(e.message); return DR; });
+  render();
+}
+async function drPick(name) { DR = await api("/api/drafts/pick", {series: name}); location.hash = "#drafts"; render(); }
+async function drSaveComm(date, cid) {
+  const lab = $("#cl" + date + cid), txt = $("#ct" + date + cid);
+  if (!txt.value.trim()) { alert("Paste the commentary text first."); return; }
+  txt.dataset.dirty = ""; lab.dataset.dirty = "";
+  drOpen = null; await drPost("/api/drafts/commentary", {date, id: cid, label: lab.value, text: txt.value});
+}
+async function drDelComm(date, cid, label) { if (confirm("Delete " + label + "?")) { drOpen = null; await drPost("/api/drafts/commentary", {date, id: cid, delete: true}); } }
+
+function mdHtml(t) {
+  const inl = x => esc(x).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/==(.+?)==/g, "<mark>$1</mark>").replace(/(^|\s)\*(\S.*?)\*(?=\s|$|[.,;:])/g, "$1<i>$2</i>");
+  let h = "", depth = 0;
+  const close = to => { while (depth > to) { h += "</ul>"; depth--; } };
+  String(t || "").split("\n").forEach(line => {
+    const b = line.match(/^(\s*)[-*•]\s+(.*)$/);
+    if (b) { const lv = b[1].length >= 2 ? 2 : 1; while (depth < lv) { h += "<ul>"; depth++; } close(lv); h += "<li>" + inl(b[2]) + "</li>"; return; }
+    close(0);
+    if (/^###\s/.test(line)) h += "<h4>" + inl(line.replace(/^###\s+/, "")) + "</h4>";
+    else if (/^#{1,2}\s/.test(line)) h += "<h3>" + inl(line.replace(/^#+\s+/, "")) + "</h3>";
+    else if (line.trim()) h += "<p>" + inl(line) + "</p>";
+  });
+  close(0);
+  return '<div class="md">' + h + '</div>';
+}
+const drRef = s => String(s.passage || "").replace(/^[^:]*?[A-Za-z ]+:\s(?=\d?\s?[A-Z])/, "");
+function drHead(s) {
+  return '<div class="when">' + fmt(s.date) + '</div><div class="big" style="font-size:20px;margin:2px 0 2px">' + esc(s.title) + '</div><div class="small mute">' + esc(s.passage) +
+    (drRef(s) ? ' · <a href="' + niv(drRef(s)) + '" target="_blank">NIV</a>' : '') + '</div>';
+}
+function drNote(id, val, rows) { return '<textarea id="' + id + '" data-keep="1" oninput="this.dataset.dirty=1" class="inp" rows="' + (rows || 8) + '">' + esc(val || "") + '</textarea>'; }
+function drSaved(at) { return at ? ' <span class="tiny mute">Saved ' + esc(at.slice(5, 10).replace("-", "/")) + ' ' + esc(at.slice(11)) + '</span>' : ''; }
+function drJob(x, kind) {
+  const j = (x.jobs || {})[kind];
+  if (!j) return "";
+  if (j.status === "working") return '<div class="small q-text" style="margin-top:6px">Working… started ' + esc(j.at.slice(11)) + '. This can take a few minutes.</div>';
+  if (j.status === "error") return '<div class="small bad-text" style="margin-top:6px">Didn’t finish: ' + esc(j.error) + '</div>';
+  return "";
+}
+
+const drWords = t => { const n = String(t).trim().split(/\s+/).length; return n < 1000 ? n + ' words' : (Math.round(n / 100) / 10) + 'k words'; };
+function drCommentaries(s) {
+  const x = drX(s.date);
+  let h = '<div class="card">' + drHead(s);
+  h += '<div class="small" style="margin-top:12px"><b>Passage text</b> <span class="mute">(paste from BibleGateway)</span></div>' + drNote("pt" + s.date, x.passage_text, 5) +
+    '<button class="chip" onclick="drSave(\'pt' + s.date + '\',\'' + s.date + '\',\'passage_text\')">Save passage</button>' + drSaved((x.saved || {}).passage_text);
+  h += '<div class="small" style="margin-top:14px"><b>Commentaries</b></div><div class="list" style="margin-top:4px">';
+  x.commentaries.forEach(c => {
+    const key = s.date + c.id;
+    if (drOpen === key) h += '<div><input id="cl' + key + '" data-keep="1" oninput="this.dataset.dirty=1" class="inp" value="' + esc(c.label) + '">' +
+      '<textarea id="ct' + key + '" data-keep="1" oninput="this.dataset.dirty=1" class="inp" rows="12">' + esc(c.text) + '</textarea>' +
+      '<button class="btn" onclick="drSaveComm(\'' + s.date + '\',\'' + c.id + '\')">Save</button> <button class="lnk" onclick="drOpen=null;render()">Cancel</button> <button class="lnk" onclick="drDelComm(\'' + s.date + '\',\'' + c.id + '\',\'' + esc(c.label).replace(/'/g, "") + '\')">Delete</button></div>';
+    else h += '<div class="row" style="align-items:center"><div class="grow"><b>' + esc(c.label) + '</b> <span class="small mute">' + Math.round(c.text.split(/\s+/).length / 100) / 10 + 'k words</span></div><button class="lnk" onclick="drOpen=\'' + key + '\';render()">Edit</button></div>';
+  });
+  if (drOpen === s.date + "new") h += '<div><input id="cl' + s.date + '" data-keep="1" oninput="this.dataset.dirty=1" class="inp" placeholder="Commentator (e.g. Waltke)">' +
+    '<textarea id="ct' + s.date + '" data-keep="1" oninput="this.dataset.dirty=1" class="inp" rows="12" placeholder="Paste the commentary text"></textarea>' +
+    '<button class="btn" onclick="drSaveComm(\'' + s.date + '\',\'\')">Save commentary</button> <button class="lnk" onclick="drOpen=null;render()">Cancel</button></div>';
+  else h += '<div><button class="chip go" onclick="drOpen=\'' + s.date + 'new\';render()">+ Add commentary</button></div>';
+  return h + '</div></div>';
+}
+
+function drResult(st, s) {
+  const x = drX(s.date), r = x[st.job];
+  if (!r) return "";
+  if (st.job === "resources") return '<div style="margin-top:8px">' + (r.items || []).map(i => '<div class="res"><a href="' + esc(i.url) + '" target="_blank"><b>' + esc(i.title) + '</b></a><div class="small mute">' + esc([i.author, i.source, i.kind].filter(Boolean).join(" · ")) + '</div><div class="small">' + esc(i.insight) + '</div></div>').join("") + '</div>';
+  if (st.job === "brief") return '<div class="links"><a href="#drafts/brief/' + s.date + '">Read study brief</a></div><div class="small mute clamp" style="margin-top:4px">' + esc(r.text.replace(/[#*=]/g, "").slice(0, 300)) + '</div>';
+  if (st.job === "onepage") return '<div class="links"><a href="#drafts/page/' + s.date + '">Open one-page brief</a></div>';
+  if (st.job === "draft") return '<div class="links"><a href="' + esc(r.url) + '" target="_blank">Open Google Doc</a></div>';
+  return "";
+}
+function drJobCard(st, s) {
+  const x = drX(s.date), j = (x.jobs || {})[st.job], has = !!x[st.job];
+  let h = '<div class="card">' + drHead(s);
+  if (st.job === "brief" && !x.commentaries.length) h += '<div class="small bad-text" style="margin-top:6px">No commentaries pasted yet.</div>';
+  h += drResult(st, s) + drJob(x, st.job);
+  if (!j || j.status !== "working") h += '<p style="margin:10px 0 0"><button class="' + (has ? 'chip' : 'btn') + '" onclick="drRun(\'' + s.date + '\',\'' + st.job + '\')">' + (has ? st.redo : st.go) + '</button></p>';
+  return h + '</div>';
+}
+function drNoteCard(st, s) {
+  const x = drX(s.date), id = "n" + st.k + s.date;
+  let h = '<div class="card">' + drHead(s);
+  if (x.brief) h += '<div class="links"><a href="#drafts/brief/' + s.date + '">Study brief</a>' + (x.onepage ? '<a href="#drafts/page/' + s.date + '">One-page brief</a>' : '') + '</div>';
+  h += '<div style="margin-top:10px">' + st.q.map(q => '<div class="q">' + esc(q) + '</div>').join("") + '</div>' + drNote(id, x[st.note], 9);
+  return h + '<button class="btn" onclick="drSave(\'' + id + '\',\'' + s.date + '\',\'' + st.note + '\')">Save</button>' + drSaved((x.saved || {})[st.note]) + '</div>';
+}
+function drSeriesNote(field, label, qs, rows) {
+  const store = DR.store || {}, id = "s" + field;
+  return '<div class="card"><b>' + esc(label) + '</b><div style="margin-top:6px">' + qs.map(q => '<div class="q">' + esc(q) + '</div>').join("") + '</div>' + drNote(id, store[field], rows) +
+    '<button class="btn" onclick="drSave(\'' + id + '\',\'\',\'' + field + '\')">Save</button>' + drSaved((store.saved || {})[field]) + '</div>';
+}
+
+function drBriefPage(s) {
+  const x = drX(s.date), b = x.brief;
+  let h = '<div class="noprint" style="margin:0 4px 10px"><a class="lnk" href="#drafts/briefs">Back</a> <button class="lnk" onclick="print()">Print</button></div><div class="card">' + drHead(s);
+  if (x.passage_text) h += '<div class="scripture" style="margin-top:14px">' + esc(x.passage_text) + '</div>';
+  if (s.doc_text) h += '<h3 style="font-family:\'Libre Caslon Text\',Georgia,serif;font-weight:400;font-size:18px;margin:18px 0 6px">Your synopsis</h3><div class="small">' + nl(s.doc_text) + '</div>';
+  h += b ? mdHtml(b.text) : '<p class="mute">No study brief yet.</p>';
+  return h + '</div>';
+}
+function drOnePage(s) {
+  const x = drX(s.date), o = (x.onepage || {}).data, store = DR.store || {};
+  let h = '<div class="noprint" style="margin:0 4px 10px"><a class="lnk" href="#drafts/onepage">Back</a> <button class="lnk" onclick="print()">Print</button></div>';
+  if (!o) return h + '<div class="card mute">No one-page brief yet.</div>';
+  const per = (p, lab) => p ? '<div class="per"><b>' + lab + '</b>' + esc(p.who) + '<div class="ba">Before: ' + esc(p.before) + '</div><div class="ba">After: ' + esc(p.after) + '</div></div>' : '';
+  h += '<div class="one"><div class="hd"><span>' + esc(drSer().name) + '</span><span>' + fmt(s.date) + '</span></div><h1>' + esc(s.title) + '</h1><div class="ref">' + esc(s.passage) + '</div>';
+  if (o.question) h += '<div class="qq">' + esc(o.question) + '</div>';
+  h += '<div class="lab">Theme</div><div class="thm"><div><b>About</b>' + esc(o.about) + '</div><div class="assert"><b>Asserting</b>' + esc(o.assertion) + '</div></div>';
+  h += '<div class="lab">Who it’s for</div><div class="who">' + per(o.primary, "Primary") + (o.secondary || []).slice(0, 2).map(p => per(p, "Secondary")).join("") + '</div>';
+  h += '<div class="lab">The passage</div>' + (o.chunks || []).map((c, i) => '<div class="chunk"><i>' + (i + 1) + '</i><div><b>' + esc(c.ref) + '</b> ' + esc(c.label) + '<div class="mute">' + esc(c.teach) + '</div></div></div>').join("");
+  h += '<div class="ft">' + (o.arc ? '<div><b>Arc:</b> ' + esc(o.arc) + '</div>' : '') + (o.goal ? '<div><b>Homiletic goal:</b> ' + esc(o.goal) + '</div>' : '') +
+    ((store.comm || "").trim() ? '<div><b>Communication:</b> ' + esc(store.comm) + '</div>' : '') + '</div></div>';
+  return h;
+}
+
+function pDrafts() {
+  if (!DR) { loadDrafts(); return '<p class="mute">Loading…</p>'; }
+  if (DR.error) return '<div class="card">Couldn’t load: ' + esc(DR.error) + '</div>';
+  const ser = drSer();
+  if (!ser) return '<div class="card mute">No upcoming series of yours in the preaching doc.</div>';
+  setTimeout(drPoll, 0);
+  const parts = location.hash.split("/"), step = parts[1] || "", sermon = parts[2] ? ser.sermons.find(s => s.date === parts[2]) : null;
+  if (step === "brief" && sermon) return drBriefPage(sermon);
+  if (step === "page" && sermon) return drOnePage(sermon);
+  const i = DSTEPS.findIndex(x => x.k === step);
+  if (i < 0) {
+    let h = "";
+    if (DR.series_list.length > 1) h += '<div class="row" style="gap:6px;flex-wrap:wrap;margin:0 0 12px">' + DR.series_list.map((x, k) => '<button class="chip' + (x.name === ser.name ? ' go' : '') + '" onclick="drPick(DR.series_list[' + k + '].name)">' + esc(x.name) + '</button>').join("") + '</div>';
+    h += '<div class="row" style="margin:4px 4px 10px"><div class="series grow" style="margin:0">' + esc(ser.name) + '</div><span class="small mute">' + ser.sermons.map(s => short(s.date)).join(" · ") + '</span></div>';
+    if (!DR.claude) h += '<div class="card small mute">Needs the Claude API key on the Mac mini.</div>';
+    h += '<div class="card"><div class="steps">' + DSTEPS.map((st, k) => { const v = drStepState(st);
+      return '<a href="#drafts/' + st.k + '"><span class="n' + (v === "Done" ? ' ok' : '') + '">' + (v === "Done" ? "✓" : k + 1) + '</span><span class="grow">' + st.t + '</span><span class="small mute">' + (v === "Done" ? "" : v) + '</span></a>'; }).join("") + '</div></div>';
+    if ((DR.store || {}).notes_doc) h += '<p class="tiny mute" style="margin:0 4px">Your notes are copied to the Google Doc <a href="https://docs.google.com/document/d/' + esc(DR.store.notes_doc) + '/edit" target="_blank">' + esc(ser.name) + ': draft notes</a>.</p>';
+    return h;
+  }
+  const st = DSTEPS[i], nx = DSTEPS[i + 1];
+  let h = '<div class="row" style="margin:0 4px 10px;align-items:center"><a class="lnk" href="#drafts">All steps</a><span class="grow"></span><span class="small mute">Step ' + (i + 1) + ' of ' + DSTEPS.length + '</span></div>';
+  h += '<div class="row" style="margin:0 4px 12px;align-items:center"><h2 class="grow" style="margin:0">' + st.t + '</h2>' +
+    (st.job && ser.sermons.length > 1 && !drWorking() ? '<button class="chip" onclick="drRunAll(\'' + st.job + '\')">' + (st.job === "draft" ? "Make all" : "Run for all") + '</button>' : '') + '</div>';
+  if (st.k === "commentaries") ser.sermons.forEach(s => h += drCommentaries(s));
+  else if (st.job) ser.sermons.forEach(s => h += drJobCard(st, s));
+  else if (st.note) ser.sermons.forEach(s => h += drNoteCard(st, s));
+  else if (st.series) {
+    h += '<div class="card small"><b>Sundays</b><div class="list" style="margin-top:6px">' + ser.all.map(a => '<div class="' + (a.danny ? '' : 'mute') + '">' + short(a.date) + ' · ' + esc(a.title) + ' <span class="mute">' + esc(a.passage) + (a.danny ? '' : ' · ' + esc(a.preacher)) + '</span></div>').join("") + '</div></div>';
+    h += drSeriesNote(st.series, "Series arc", st.q, 12);
+  } else if (st.k === "goals") {
+    h += drSeriesNote("comm", "Communication strategy", ["One thing to keep top of mind in delivery: eye contact, pausing, rhythm…", "Goes in the footer of each rough draft."], 3);
+    h += drSeriesNote("homiletic", "Homiletic goal", ["One homiletic concept to keep in mind: a strong main point, an applicable conclusion…", "Worked into each rough draft and highlighted."], 3);
+  }
+  if (nx) h += '<p style="margin:4px 4px 0"><a class="btn" href="#drafts/' + nx.k + '">Next: ' + nx.t + '</a></p>';
+  return h;
+}
+
+const PAGES = {today: ["This week", pToday], sermons: ["Sermons", pSermons], devotional: ["Devotional", pDevotional], drafts: ["Drafts", pDrafts]};
 const OLD = {runway: "sermons", mine: "sermons", sundays: "sermons"};
 function render() {
   if (!D) return;
@@ -493,7 +725,11 @@ function render() {
   if (OLD[p]) { p = OLD[p]; history.replaceState(null, "", "#" + p); }
   const [title, fn] = PAGES[p] || PAGES.today;
   $("#title").textContent = title;
+  // keep anything typed but not saved when the page redraws (polling, coming back to the app)
+  const keep = {};
+  document.querySelectorAll("#main [data-keep]").forEach(e => { if (e.dataset.dirty) keep[e.id] = e.value; });
   $("#main").innerHTML = fn();
+  Object.keys(keep).forEach(id => { const e = document.getElementById(id); if (e) { e.value = keep[id]; e.dataset.dirty = "1"; } });
   document.querySelectorAll("nav a").forEach(a => a.classList.toggle("on", a.dataset.p === (PAGES[p] ? p : "today")));
 }
 window.addEventListener("hashchange", () => { render(); window.scrollTo(0, 0); });
