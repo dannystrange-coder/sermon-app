@@ -283,7 +283,6 @@ function pSermons() {
       const sv = seriesStatus(ser), r = sv && sv.rough;
       let pill = "";
       if (r) pill = r.ok ? '<span class="pill ok">Drafts ' + span(r.blocks) + '</span>' : '<span class="pill bad">Drafts not covered</span>';
-      if (sv && sv.planned) pill = '<span class="pill">Not in doc yet</span>' + pill;
       h += '<div class="row series-row"><div class="series grow">' + esc(ser) + '</div>' + pill + '</div>';
       if (r && !r.ok) h += '<div class="card isred">' + '<b>' + esc(r.label) + '</b><div class="small mute">Due ' + fmt(r.due) + '</div>' + addButtons(r) + '</div>';
     }

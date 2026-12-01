@@ -271,8 +271,7 @@ def series_view(doc: Dict, dl: List[Dict], sched: Dict) -> List[Dict]:
             continue
         items = [{"sermon": s, "final": by_key.get("final:" + s["id"]),
                   "draft": by_key.get("rough:" + s["id"]) if s.get("special") else None} for s in mine]
-        out.append({"name": x["name"], "start": x["start"], "planned": bool(x.get("planned")),
-                    "rough": by_key.get("rough:" + x["name"]),
+        out.append({"name": x["name"], "start": x["start"], "rough": by_key.get("rough:" + x["name"]),
                     "rough_due": mine[0]["rough_due"], "items": items})
     return out
 
@@ -306,7 +305,7 @@ def alerts(dl: List[Dict], sched: Dict, now: dt.datetime) -> List[Dict]:
                 "link": "#sermons"})
     short = [s for s in sched["status"] if not s["ok"]]
     by_id = {s["id"]: s for s in dl}
-    for s in short:  # each series' drafts by name (Danny, Nov 30, 2026: "block off time to prep it")
+    for s in short:  # each series' drafts by name (Danny, Nov 30, 2026)
         if s["kind"] != "rough":
             continue
         due = d(s["due"])

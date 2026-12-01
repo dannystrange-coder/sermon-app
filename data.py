@@ -4,7 +4,6 @@ Without a Google sign-in the app runs on tests/doc_snapshot.md (the doc as of No
 """
 import datetime as dt
 import json
-import re
 import os
 import threading
 import time
@@ -232,69 +231,10 @@ def add_block(day: str) -> None:
     refresh()
 
 
-def add_planned(doc: Dict, today: dt.date, horizon_end: dt.date) -> None:
-    """Danny's Sundays from Devotional plans that aren't in the preaching doc yet (Danny, Nov 30, 2026: flag a
-    series coming up with no prep time blocked, even before it's published). A series counts once its last
-    Sunday is inside the calendar window, so blocks past the window never read as missing. Sundays with no
-    title or passage, "no sermon" Sundays, other preachers' Sundays and dates already in the doc are left out."""
-    import devotional  # local: devotional imports people/claude_api, keep data importable without it
-    import publish
-    try:
-        plans = devotional.all_plans()["plans"]
-    except Exception:
-        return
-    taken = {s["date"] for s in doc["sermons"]}
-    for p in plans:
-        sections = p.get("sections") or {}
-        groups: List[Dict] = []  # one per series name; standalones share "Standalone"
-        head = None
-        for x in p.get("items") or []:
-            if x["kind"] == "heading":
-                head = x["title"]
-                continue
-            if x.get("standalone"):
-                key, name = "standalone:" + x["date"], "Standalone"
-            else:
-                key, name = head or p["name"], publish._series_name(head or p["name"])
-            if (sections.get(key) or {}).get("status") == "published":
-                continue
-            if x["date"] in taken or plan.d(x["date"]) < today:
-                continue
-            if not (x.get("title") or x.get("passage")) or "no sermon" in (x.get("title") or "").lower():
-                continue
-            if x.get("preacher") and not preaching.is_danny(x["preacher"]):
-                continue
-            passage = ("%s %s" % (p["name"], x["passage"])) if x.get("passage") else ""
-            title = x.get("title") or passage
-            s = {"title": title, "passage": passage, "date": x["date"], "preacher": "Danny", "danny": True,
-                 "tags": list(x.get("labels") or []), "draft": False, "link": None, "description": "",
-                 "series": name, "planned": True,
-                 "special": bool(x.get("standalone")) or any(k in title.lower() for k in ("celebrate new life", "easter", "christmas")),
-                 "id": x["date"] + "-" + re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:40]}
-            g = next((y for y in groups if y["name"] == name), None)
-            if g is None:
-                g = {"name": name, "sermons": [], "planned": True}
-                groups.append(g)
-            g["sermons"].append(s)
-        for g in groups:
-            inside = [x for x in g["sermons"] if plan.turn_in(plan.d(x["date"])).date() <= horizon_end]
-            if g["name"] == "Standalone":
-                g["sermons"] = inside  # each standalone is its own job
-            elif len(inside) < len(g["sermons"]):
-                continue  # a series counts once all of it is inside the window
-            if not g["sermons"]:
-                continue
-            g["start"] = g["sermons"][0]["date"]
-            doc["series"].append(g)
-            doc["sermons"].extend(g["sermons"])
-    doc["sermons"].sort(key=lambda s: s["date"])
-
-
 def build() -> Dict:
     c = cached()
     n = now()
     doc = preaching.parse(c["lines"], n.date())
-    add_planned(doc, n.date(), n.date() + dt.timedelta(days=HORIZON_DAYS))
     review_days = set(c["reviews"]) if c.get("reviews") is not None else None
     dl = plan.deadlines(doc, n.date(), review_days)
     tl = plan.tasks(dl, n)
