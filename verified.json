@@ -1,5 +1,5 @@
 {
- "_about": "Sermon records Danny has checked line by line, series by series, working back from today. The database import takes these as correct over whatever the Upcoming Preaching Series doc says. speakers are ids from speakers.json. link = the manuscript Google Doc; empty means there is none. video = the YouTube link; when there is no doc, the video (its captions) is the manuscript. no_sermon = a Sunday with no sermon (Serve Day etc.), kept so every Sunday is accounted for.",
+ "_about": "Sermon records Danny has checked line by line, series by series, working back from today. The database import takes these as correct over whatever the Upcoming Preaching Series doc says. speakers are ids from speakers.json. link = the manuscript Google Doc; empty means there is none. video = the YouTube link; when there is no doc, the video (its captions) is the manuscript. no_sermon = a Sunday with no sermon (Serve Day etc.), kept so every Sunday is accounted for. part = a block or part inside one series (still one series), e.g. \"Part One: The Limits of Life Under the Sun\".",
  "series": [
   {
    "name": "Life Under the Sun: Ecclesiastes",
@@ -14,7 +14,8 @@
      ],
      "tags": [],
      "link": "https://docs.google.com/document/d/12viWWcFrRCaWV1qlT2fO_BJqtYILOUL80NWrUvoYcqo/edit",
-     "video": ""
+     "video": "",
+     "part": "Part One: The Limits of Life Under the Sun (1:1–4:16)"
     },
     {
      "date": "2026-09-06",
@@ -25,7 +26,8 @@
      ],
      "tags": [],
      "link": "",
-     "video": ""
+     "video": "",
+     "part": "Part One: The Limits of Life Under the Sun (1:1–4:16)"
     },
     {
      "date": "2026-09-13",
@@ -36,7 +38,8 @@
      ],
      "tags": [],
      "link": "https://docs.google.com/document/d/1gcbbPR4yESLuutAyb-9hic7SI9tx6si2sv76IG96AaE/edit",
-     "video": ""
+     "video": "",
+     "part": "Part One: The Limits of Life Under the Sun (1:1–4:16)"
     },
     {
      "date": "2026-09-20",
@@ -47,7 +50,8 @@
      ],
      "tags": [],
      "link": "https://docs.google.com/document/d/1Ea8MzybzSq45CFOP1X8Bni6w5VTSHvsHWFE81sacGsU/edit",
-     "video": ""
+     "video": "",
+     "part": "Part One: The Limits of Life Under the Sun (1:1–4:16)"
     },
     {
      "date": "2026-09-27",
@@ -58,7 +62,8 @@
      ],
      "tags": [],
      "link": "https://docs.google.com/document/d/15KlAIsFFwiddOj1tDx09emMmzFdBCdOgBVSHxzWPAS8/edit",
-     "video": ""
+     "video": "",
+     "part": "Part Two: How to Survive Under the Sun (5:1–8:17)"
     },
     {
      "date": "2026-10-04",
@@ -69,7 +74,8 @@
      ],
      "tags": [],
      "link": "https://docs.google.com/document/d/1YDr94_q8ssT-IQ2G_o6XRtAtbviTLZEOWgKaD_Y47Xw/edit",
-     "video": ""
+     "video": "",
+     "part": "Part Two: How to Survive Under the Sun (5:1–8:17)"
     },
     {
      "date": "2026-10-11",
@@ -80,7 +86,8 @@
      ],
      "tags": [],
      "link": "https://docs.google.com/document/d/1i2d347d1myaCpG5srAn6JDzE4VYQzF3oaPfjKug6mak/edit",
-     "video": ""
+     "video": "",
+     "part": "Part Two: How to Survive Under the Sun (5:1–8:17)"
     },
     {
      "date": "2026-10-18",
@@ -91,7 +98,8 @@
      ],
      "tags": [],
      "link": "https://docs.google.com/document/d/1zVORrVcKS0zpn7wANYfxgVsKz6XyJJaob_2fqEw799U/edit",
-     "video": ""
+     "video": "",
+     "part": "Part Two: How to Survive Under the Sun (5:1–8:17)"
     },
     {
      "date": "2026-10-25",
@@ -102,7 +110,8 @@
      ],
      "tags": [],
      "link": "https://docs.google.com/document/d/17Lpr7R7Fzet_fxXwu66HGOKMbBYLOqJ96Iv0Y7MAe58/edit",
-     "video": ""
+     "video": "",
+     "part": "Part Three: How to Live Well Under the Sun (9:1–12:14)"
     },
     {
      "date": "2026-11-01",
@@ -113,7 +122,8 @@
      ],
      "tags": [],
      "link": "https://docs.google.com/document/d/1zniWFrgg19ZzdRbfG2UrbbhQvn2_PHxHvrXeDI5pASU/edit",
-     "video": ""
+     "video": "",
+     "part": "Part Three: How to Live Well Under the Sun (9:1–12:14)"
     },
     {
      "date": "2026-11-08",
@@ -124,7 +134,8 @@
      ],
      "tags": [],
      "link": "https://docs.google.com/document/d/1sRD1LLgM8c9CckFArqM-Wk-0IIQTwht4U5Oa5-tx27I/edit",
-     "video": ""
+     "video": "",
+     "part": "Part Three: How to Live Well Under the Sun (9:1–12:14)"
     }
    ]
   },
@@ -167,6 +178,144 @@
      "tags": [],
      "link": "https://docs.google.com/document/d/1XmVC94AvXM5k3wIY3rBwApldUAzoYRnp2wASTpA7hSE/edit",
      "video": ""
+    }
+   ]
+  },
+  {
+   "name": "Honest to God: A Study Through the Psalms",
+   "verified": "2026-11-30",
+   "big_idea": "The Psalms are a language for the soul, given by the God who listens.",
+   "flow": "Bring it to God → Name what you carry → Find ground again.",
+   "sermons": [
+    {
+     "date": "2026-05-24",
+     "title": "When You Want to Pretend",
+     "passage": "Psalm 62",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [
+      "Memorial Day Weekend"
+     ],
+     "link": "https://docs.google.com/document/d/1HAH4BmCYcwYitLhODPvoI98PD3VBOZxF3CbcKTmIt1k/edit",
+     "video": "",
+     "part": "Block 1: Bringing It to God (Psalms 62, 46, 42, 13)"
+    },
+    {
+     "date": "2026-05-31",
+     "title": "When You're Anxious or Afraid",
+     "passage": "Psalm 46",
+     "speakers": [
+      "austin-payne"
+     ],
+     "tags": [
+      "Camp Sunday"
+     ],
+     "link": "https://docs.google.com/document/d/1GzaJPsA28c5J_e2N_R76srYNYCUN8lYV74sIvfO1FbU/edit",
+     "video": "",
+     "part": "Block 1: Bringing It to God (Psalms 62, 46, 42, 13)",
+     "note": "Doc listed \"Psalm 46 or 91\"; manuscript is Psalm 46."
+    },
+    {
+     "date": "2026-06-07",
+     "title": "When Everything Feels Heavy",
+     "passage": "Psalm 42",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1n9WbtDEgVHxLtvdWoZhmK4c9NdGxGd7FCerFbLBYdjQ/edit",
+     "video": "",
+     "part": "Block 1: Bringing It to God (Psalms 62, 46, 42, 13)"
+    },
+    {
+     "date": "2026-06-14",
+     "title": "When Justice Feels Far Away",
+     "passage": "Psalm 13",
+     "speakers": [
+      "larry-vold"
+     ],
+     "tags": [],
+     "link": "",
+     "video": "",
+     "part": "Block 1: Bringing It to God (Psalms 62, 46, 42, 13)"
+    },
+    {
+     "date": "2026-06-21",
+     "title": "When You're Angry",
+     "passage": "Psalm 4",
+     "speakers": [
+      "austin-payne"
+     ],
+     "tags": [
+      "Father's Day"
+     ],
+     "link": "https://docs.google.com/document/d/1QX4Ej7Iyp1gKc1_slBhL4zirrOSqZBmHN5ZsabZrKYg/edit",
+     "video": "",
+     "part": "Block 2: Things We Carry (Psalms 4, 56, 51, 40)",
+     "note": "Block 2 heading listed Psalm 77; sermon line and manuscript are Psalm 4."
+    },
+    {
+     "date": "2026-06-28",
+     "title": "When You've Been Hurt by People",
+     "passage": "Psalm 56",
+     "speakers": [
+      "pattie-krohn"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1DF0LbyJvnsFKbJFou2FBdcEguiMiUotSXP6kgsQHpjE/edit",
+     "video": "",
+     "part": "Block 2: Things We Carry (Psalms 4, 56, 51, 40)"
+    },
+    {
+     "date": "2026-07-05",
+     "title": "When You're Ashamed of What You've Done",
+     "passage": "Psalm 51",
+     "speakers": [
+      "austin-payne"
+     ],
+     "tags": [
+      "4th of July Weekend"
+     ],
+     "link": "https://docs.google.com/document/d/1Sh8Tm2DXhlVYXDFzVJWwwI87Gl_hsnLCTp6m2QbHdZ0/edit",
+     "video": "",
+     "part": "Block 2: Things We Carry (Psalms 4, 56, 51, 40)"
+    },
+    {
+     "date": "2026-07-12",
+     "title": "When You're Still Waiting",
+     "passage": "Psalm 40",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1FYJcJYpmz1giCvLcTPve45qybAagTftkzEiY4PmCR4k/edit",
+     "video": "",
+     "part": "Block 2: Things We Carry (Psalms 4, 56, 51, 40)"
+    },
+    {
+     "date": "2026-07-19",
+     "title": "When You Think You Don't Matter",
+     "passage": "Psalm 8",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1pcJVOGH89uE9C8cnFpiXtC4Bih6xisuxRfgh23DA1CE/edit",
+     "video": "",
+     "part": "Block 3: Finding Ground Again (Psalms 8, 139)"
+    },
+    {
+     "date": "2026-07-26",
+     "title": "When You Feel Unknown",
+     "passage": "Psalm 139",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1FY7wwRQ7LynR_CJar5Vj-bXSIsKLTHkTYBeQK7Q9r_c/edit",
+     "video": "",
+     "part": "Block 3: Finding Ground Again (Psalms 8, 139)"
     }
    ]
   },
