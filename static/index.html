@@ -75,7 +75,8 @@ textarea.mono{font-size:14px}
 .card.now{border-color:var(--gold)}
 .adds{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}.adds button{border:1px solid var(--warn);background:var(--bg);color:var(--warn);border-radius:99px;padding:6px 12px;font:inherit;font-size:13.5px;font-weight:600}.q-text{color:var(--q)}
 .card.redline{border-color:var(--warn)}
-.dates.four{grid-template-columns:repeat(4,1fr)}.dates div.bad{background:var(--warn-soft);color:var(--warn)}.dates div.bad b{color:var(--warn)}
+.dates.four{grid-template-columns:repeat(4,1fr)}.dates div.bad{background:var(--warn-soft);color:var(--warn)}.dates div.bad b{color:var(--warn)}.dates div.ok{background:var(--good-soft);color:var(--good)}.dates div.ok b{color:var(--good)}
+.card.guest{padding:12px 16px}.card.guest .row{align-items:flex-start;gap:12px}.card.guest .tile{background:none;border:1px solid var(--line)}.card.guest .big{color:var(--mute)}
 .card.flush{padding:0;overflow:hidden}
 .big{font-family:"Libre Caslon Text",Georgia,serif;font-size:22px;line-height:1.25;margin:4px 0 8px}
 .when{font-size:13px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--gold)}
@@ -250,14 +251,22 @@ function myCard(s, sv) {
   const past = days(s.date) < 0;
   const fin = sv && (sv.items.find(it => it.sermon.id === s.id) || {}).final;
   const drf = sv && (sv.items.find(it => it.sermon.id === s.id) || {}).draft;
-  const cell = (label, val, bad) => '<div' + (bad ? ' class="bad"' : '') + '>' + label + '<b>' + val + '</b></div>';
+  // ok = done (green), bad = late or not covered (red), plain = scheduled
+  const cell = (label, val, st) => '<div class="' + (st || '') + '">' + label + '<b>' + val + '</b></div>';
   let h = '<div class="card mine' + (past ? ' past' : '') + '"><div class="row">' + tileDate(s.date) + '<div class="grow"><div class="big" style="font-size:19px;margin:0">' + esc(s.title) + '</div><div class="small mute">' + esc(s.passage) + '</div>';
-  h += '<div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap">' + (s.tags || []).filter(t => t.toUpperCase() !== "DRAFT").map(t => '<span class="pill">' + esc(t) + '</span>').join("") + (m.stage_label ? '<span class="pill' + (m.stage === "final" ? " ok" : "") + '">' + esc(m.stage_label) + '</span>' : '') + '</div></div></div>';
+  h += '<div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap"><span class="pill dk">Danny</span>' + (s.tags || []).filter(t => t.toUpperCase() !== "DRAFT").map(t => '<span class="pill">' + esc(t) + '</span>').join("") + '</div></div></div>';
   if (!past && m.turn_in) {
-    const rough = m.stage !== "not_started" ? cell("Draft", "Done") : (m.rough_blocks || []).length ? cell("Draft", span(m.rough_blocks), !m.rough_ok) : cell("Draft", "Not set", true);
-    const review = m.review ? cell("Review", short(m.review)) : cell("Review", "Decide", true);
-    const fn = m.stage === "final" ? cell("Final", "Done") : (m.final_blocks || []).length ? cell("Final", short(m.final_blocks[0]), !m.final_ok || m.final_buffer) : cell("Final", "Not set", true);
-    h += '<div class="dates four">' + rough + review + fn + cell("Turn in", short(m.turn_in)) + '</div>';
+    const today = 0;
+    const draftDone = m.stage !== "not_started", finalDone = m.stage === "final";
+    const rough = draftDone ? cell("Draft", "Done", "ok") :
+      days(m.rough_due) < today ? cell("Draft", "Late", "bad") :
+      (m.rough_blocks || []).length ? cell("Draft", span(m.rough_blocks), m.rough_ok ? "" : "bad") : cell("Draft", "Not set", "bad");
+    const review = !m.review ? cell("Review", "Decide", "bad") : days(m.review) < today ? cell("Review", short(m.review), "ok") : cell("Review", short(m.review));
+    const fn = finalDone ? cell("Final", "Done", "ok") :
+      days(m.turn_in) < today ? cell("Final", "Late", "bad") :
+      (m.final_blocks || []).length ? cell("Final", short(m.final_blocks[0]), (!m.final_ok || m.final_buffer) ? "bad" : "") : cell("Final", "Not set", "bad");
+    const ti = finalDone ? cell("Turn in", "Done", "ok") : days(m.turn_in) <= today ? cell("Turn in", short(m.turn_in), "bad") : cell("Turn in", short(m.turn_in));
+    h += '<div class="dates four">' + rough + review + fn + ti + '</div>';
     if (m.review_question) h += '<div class="small q-text">' + esc(m.review_question) + '</div>';
     if (drf && !drf.ok) h += addButtons(drf);
     if (fin && !fin.ok) h += addButtons(fin);
@@ -280,7 +289,9 @@ function pSermons() {
     if (s.danny && days(s.date) >= 0) h += myCard(s, seriesStatus(s.series));
     else {
       const past = days(s.date) < 0;
-      h += '<div class="other' + (past ? ' past' : '') + '"><span class="od">' + short(s.date) + '</span><span class="grow">' + (s.link ? '<a href="' + esc(s.link) + '" target="_blank">' + esc(s.title) + '</a>' : esc(s.title)) + '</span><span class="pill">' + esc(s.who || s.preacher) + '</span></div>';
+      h += '<div class="card guest' + (past ? ' past' : '') + '"><div class="row">' + tileDate(s.date) + '<div class="grow"><div class="big" style="font-size:17px;margin:0">' + esc(s.title) + '</div>' + (s.passage ? '<div class="small mute">' + esc(s.passage) + '</div>' : '') +
+        '<div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap"><span class="pill">' + esc(s.danny ? "Danny" : (s.who || s.preacher || "TBD")) + '</span>' + (s.tags || []).filter(t => t.toUpperCase() !== "DRAFT").map(t => '<span class="pill">' + esc(t) + '</span>').join("") + '</div>' +
+        (s.link ? '<div class="links"><a href="' + esc(s.link) + '" target="_blank">Open doc</a></div>' : '') + '</div></div></div>';
     }
   });
   return h + '<p class="tiny mute">From the Upcoming Preaching Series doc · read ' + esc(D.fetched || "") + '</p>';
