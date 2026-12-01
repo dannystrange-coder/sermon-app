@@ -1834,9 +1834,160 @@
    "note": "The doc's Dec 25 \"Add-On: Jesus and the Christmas Story\" (video devotional) is not a sermon and is left out."
   },
   {
+   "name": "Explore God",
+   "verified": "2026-11-30",
+   "note": "Doc heading: \"Explore God (Partner with TBC + Back to Church October)\". Topical; passages blank unless the manuscript names one.",
+   "sermons": [
+    {
+     "date": "2023-09-03",
+     "title": "Is God Necessary in the Era of Science?",
+     "passage": "Psalm 8",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1gjUCOZThNzVBIsIvYcPDmbC2LF13zhvhPi_JghUe-eU/edit",
+     "video": "",
+     "note": "Passage from the manuscript."
+    },
+    {
+     "date": "2023-09-10",
+     "title": "Life Is Good! Why Should I Care About God?",
+     "passage": "",
+     "speakers": [
+      "larry-vold"
+     ],
+     "tags": [],
+     "link": "",
+     "video": ""
+    },
+    {
+     "date": "2023-09-17",
+     "title": "Why Should I Trust the Bible?",
+     "passage": "",
+     "speakers": [
+      "aj-vanegas"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1ZAauHXjy2K9_-_Bvp2eVqozQhSe4vaDqp4gj5VYPk7o/edit",
+     "video": "",
+     "note": "AJ's file is titled \"Why Should I Trust My Bible?\"; doc title kept (Danny)."
+    },
+    {
+     "date": "2023-10-01",
+     "title": "Can I Have Jesus Without All the \"God\" Stuff?",
+     "passage": "",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1H39pafzU_CdJnywqzZ_TNzgx8xeTFcwX9t6BqUAvHy8/edit",
+     "video": ""
+    },
+    {
+     "date": "2023-10-08",
+     "title": "Can One Religion Have All the Answers?",
+     "passage": "",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1bBKKdUcQYzpWjn9p3a0sKHJKPkTfwmP8eV5jj9lz8VI/edit",
+     "video": ""
+    },
+    {
+     "date": "2023-10-15",
+     "title": "Why Would God Send People to Hell?",
+     "passage": "",
+     "speakers": [
+      "austin-payne"
+     ],
+     "tags": [],
+     "link": "",
+     "video": ""
+    },
+    {
+     "date": "2023-10-22",
+     "title": "How Can I Believe in the God of Sexism, Slavery, and Slaughter?",
+     "passage": "",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1nCyOjzEGZk_BwCsmHK5keZAyXY0y7GUeuBj8xwxoAAY/edit",
+     "video": ""
+    },
+    {
+     "date": "2023-10-29",
+     "title": "Why Is the Church Full of Intolerant Hypocrites?",
+     "passage": "",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1hW2y29h4FjiMZRQfQlSHMm4_xfopENZ-OCUyUELoeiw/edit",
+     "video": ""
+    },
+    {
+     "date": "2023-11-05",
+     "title": "Is Christianity \"Made in America\"?",
+     "passage": "",
+     "speakers": [
+      "ryan-suzuki"
+     ],
+     "tags": [],
+     "link": "https://docs.google.com/document/d/1hu0fijJ_ezR5DNK_b_4agg3iGrVT1q8ci56hOmNp7z4/edit",
+     "video": ""
+    },
+    {
+     "date": "2023-11-12",
+     "title": "I'm a Good Person! Isn't That Enough?",
+     "passage": "",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [
+      "Celebrate New Life"
+     ],
+     "link": "",
+     "video": "",
+     "note": "Celebrate New Life Sunday inside the series."
+    }
+   ]
+  },
+  {
    "name": "Standalone",
    "verified": "2026-11-30",
    "sermons": [
+    {
+     "date": "2023-09-24",
+     "title": "Missions Interview with Pastor Daniel",
+     "passage": "",
+     "speakers": [
+      "danny-strange",
+      "pastor-daniel"
+     ],
+     "tags": [
+      "Missions"
+     ],
+     "link": "https://docs.google.com/document/d/1DIl1xMvH9FI8imMkz2FivuRcK7Gfyic5h-8f676eWN0/edit",
+     "video": "",
+     "note": "Interview; link is Danny's interview questions."
+    },
+    {
+     "date": "2023-11-19",
+     "title": "Missions Sunday – Tanzania",
+     "passage": "",
+     "speakers": [
+      "mark-teyler"
+     ],
+     "tags": [
+      "Missions"
+     ],
+     "link": "",
+     "video": "",
+     "note": "No title or passage in the doc."
+    },
     {
      "date": "2024-03-31",
      "title": "Finding the Faith to Believe",

@@ -267,6 +267,16 @@
     "Ray Hudson",
     "Raymond Hudson"
    ]
+  },
+  {
+   "id": "pastor-daniel",
+   "name": "Pastor Daniel",
+   "kind": "guest",
+   "email": "",
+   "aliases": [
+    "Pastor Daniel"
+   ],
+   "note": "Movement leader 3Crosses partners with in Uganda; interviewed Sep 24, 2023. Last name not recorded yet."
   }
  ],
  "date_overrides": {
