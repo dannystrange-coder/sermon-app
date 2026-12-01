@@ -558,6 +558,91 @@
    ]
   },
   {
+   "name": "Advent",
+   "verified": "2026-11-30",
+   "note": "Advent 2025, through 1 John.",
+   "sermons": [
+    {
+     "date": "2025-11-30",
+     "title": "God With Us",
+     "passage": "1 John 1:1–4",
+     "speakers": [
+      "austin-payne"
+     ],
+     "tags": [
+      "Advent: Joy"
+     ],
+     "link": "https://docs.google.com/document/d/1-VBl249qP-SppcJdJSlBew2mFQ5tP2KCRgEEruqra_I/edit",
+     "video": "",
+     "note": "Doc said \"The Word of Life Appeared\"; manuscript title is \"God With Us\"."
+    },
+    {
+     "date": "2025-12-07",
+     "title": "God is Light",
+     "passage": "1 John 1:5–2:2",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [
+      "Advent: Peace"
+     ],
+     "link": "https://docs.google.com/document/d/1mBH4tAIeoBUnZVBFqfHnUlcJ6AnJqpN6p7jtoYAuAMI/edit",
+     "video": ""
+    },
+    {
+     "date": "2025-12-14",
+     "title": "Walking in Love",
+     "passage": "1 John 2:3–17",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [
+      "Advent: Love"
+     ],
+     "link": "https://docs.google.com/document/d/1ehgb5K0LOwaGrQ6wqTkdfn3hcQXvLlmYsYTdx5pn_YE/edit",
+     "video": ""
+    },
+    {
+     "date": "2025-12-21",
+     "title": "Children of God",
+     "passage": "1 John 2:28–3:10",
+     "speakers": [
+      "austin-payne"
+     ],
+     "tags": [
+      "Advent: Hope"
+     ],
+     "link": "",
+     "video": ""
+    },
+    {
+     "date": "2025-12-24",
+     "title": "Love Came Down",
+     "passage": "1 John 4:7–21",
+     "speakers": [
+      "danny-strange"
+     ],
+     "tags": [
+      "Christmas Eve",
+      "Advent: Christ"
+     ],
+     "link": "",
+     "video": ""
+    },
+    {
+     "date": "2025-12-28",
+     "title": "Assurance and Abiding",
+     "passage": "1 John 5:1–21",
+     "speakers": [
+      "larry-vold"
+     ],
+     "tags": [],
+     "link": "",
+     "video": ""
+    }
+   ]
+  },
+  {
    "name": "Standalone",
    "verified": "2026-11-30",
    "sermons": [
