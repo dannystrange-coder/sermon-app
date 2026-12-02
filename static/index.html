@@ -14,7 +14,7 @@
 <meta name="theme-color" content="#f4f3ef" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#12110f" media="(prefers-color-scheme: dark)">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:wght@400;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:wght@400;700&family=Inter:wght@400;500;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;
 --page:light-dark(#f4f3ef,#12110f);--bg:light-dark(#fff,#1b1a17);--ink:light-dark(#17150f,#ece9e2);--mute:light-dark(#67635a,#a29d92);
@@ -137,7 +137,49 @@ nav a.on{color:var(--accent)}
 .one .chunk i{font-style:normal;font-weight:700;color:var(--gold)}
 .one .ft{margin-top:14px;font-size:13px;color:var(--mute);display:grid;gap:4px}
 @media (max-width:560px){.one .who{grid-template-columns:1fr}.one .thm{grid-template-columns:1fr}}
+
+/* study brief (Danny, Dec 2, 2026): one reading face (Source Serif 4) for everything you read, Inter only for small labels */
+.bf{--serif:"Source Serif 4","Iowan Old Style",Georgia,serif;background:var(--bg);border:1px solid var(--line);border-radius:18px;padding:22px 20px 26px;font-family:var(--serif);font-size:17.5px;line-height:1.62}
+.bf p{margin:0 0 10px}
+.bf .kick{font:600 12px/1.3 Inter,system-ui,sans-serif;letter-spacing:.07em;text-transform:uppercase;color:var(--gold)}
+.bf h1{font-family:var(--serif);font-weight:600;font-size:30px;line-height:1.15;margin:6px 0 4px;letter-spacing:-.01em}
+.bf .ref{font:15px/1.4 Inter,system-ui,sans-serif;color:var(--mute)}.bf .ref a{margin-left:6px}
+.bf .lab{font:700 11.5px/1.3 Inter,system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin:30px 0 10px}
+.bf .idea{font-size:20px;line-height:1.5;border-left:3px solid var(--gold);padding:2px 0 2px 16px;margin:20px 0 6px}
+.bf details{background:var(--panel);border-radius:12px;padding:12px 16px;margin:14px 0 0}
+.bf summary{font:600 14px/1.4 Inter,system-ui,sans-serif;color:var(--mute);cursor:pointer;list-style:none}.bf summary::-webkit-details-marker{display:none}
+.bf summary:after{content:" ▾";font-size:12px}.bf details[open] summary{margin-bottom:8px}
+.bf .scrip{white-space:pre-wrap;font-size:17px;line-height:1.7}
+.bf .syn{font-size:16px;line-height:1.55}
+.bf .sec{border-top:1px solid var(--line);padding:20px 0 6px}.bf .sec:first-of-type{border-top:0;padding-top:2px}
+.bf .vv{display:inline-block;font:700 12px/1 Inter,system-ui,sans-serif;letter-spacing:.03em;background:var(--accent-soft);color:var(--accent);border-radius:99px;padding:5px 10px}
+.bf h3{font-family:var(--serif);font-weight:600;font-size:21px;line-height:1.3;margin:8px 0 6px}
+.bf .note{margin:10px 0 0;padding-left:14px;border-left:2px solid var(--line)}
+.bf .who{display:block;font:700 11.5px/1.3 Inter,system-ui,sans-serif;letter-spacing:.07em;text-transform:uppercase;color:var(--ink);margin-bottom:2px}
+.bf .who.txt{color:var(--mute)}
+.bf .words{background:var(--panel);border-radius:12px;padding:10px 14px;margin:14px 0 4px;font-size:16px;line-height:1.5}
+.bf .words div{padding:5px 0}.bf .words div+div{border-top:1px solid var(--line)}
+.bf .words b{font-weight:600}.bf .words i{color:var(--mute)}
+.bf .deb{background:var(--panel);border-radius:12px;padding:14px 16px;margin:0 0 10px}
+.bf .deb .dq{font-weight:600;margin-bottom:4px}
+.bf .deb .note{border-left-color:var(--line)}
+.bf .src{padding:9px 0;border-top:1px solid var(--line)}.bf .src:first-of-type{border-top:0}
+.bf .src b{font-weight:600}
+.bf ol.qs{list-style:none;padding:0;margin:0;counter-reset:q}
+.bf ol.qs li{counter-increment:q;display:grid;grid-template-columns:30px 1fr;gap:8px;padding:8px 0}
+.bf ol.qs li:before{content:counter(q);width:26px;height:26px;border-radius:99px;background:var(--gold);color:#fff;font:700 13px/26px Inter,system-ui,sans-serif;text-align:center;margin-top:1px}
+.bf .stamp{font:13px/1.4 Inter,system-ui,sans-serif;color:var(--mute);margin-top:26px}
+.bf .md{font-family:var(--serif)}.bf .md h3{font-family:var(--serif);font-weight:600;font-size:21px}.bf .md h4{font-family:var(--serif);font-size:18px}
+.ask{background:var(--bg);border:1px solid var(--line);border-radius:18px;padding:18px 18px 20px;margin-top:14px}
+.ask h2{margin-bottom:4px;font-family:"Source Serif 4",Georgia,serif;font-weight:600;font-size:22px}
+.qa{border-top:1px solid var(--line);padding:14px 0 6px}
+.qa .qq{font-weight:600;font-size:16px}
+.qa .aa{font-family:"Source Serif 4",Georgia,serif;font-size:17px;line-height:1.6;margin-top:6px}.qa .aa p{margin:0 0 9px}
+.qa .acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px}
+.chip.kept{background:var(--good-soft);border-color:var(--good-soft);color:var(--good)}
+@media (max-width:560px){.bf{padding:18px 16px 22px;font-size:17px;border-radius:16px}.bf h1{font-size:26px}.bf .idea{font-size:18.5px}}
 @media print{.top,nav,.noprint{display:none!important}body{background:#fff;padding:0;color-scheme:light}main{max-width:none;padding:0}
+ .bf{border:0;padding:0;font-size:12pt;line-height:1.5}.bf details{background:none;padding:0}.bf summary:after{content:""}.bf .sec{break-inside:avoid-page}.bf .words,.bf .deb{background:none;border:1px solid #ddd}
  .one{border:0;padding:0;font-size:12.5px}.one .who{grid-template-columns:repeat(3,1fr)}.one .thm{grid-template-columns:1fr 1fr}.card{border:0;padding:0}}
 </style>
 </head>
@@ -547,7 +589,7 @@ function drStepState(st) {
   const n = ss.filter(s => drDone(st, s)).length;
   return n === ss.length ? "Done" : n ? n + " of " + ss.length : "";
 }
-function drWorking() { const ss = drSer() ? drSer().sermons : []; return ss.some(s => Object.values(drX(s.date).jobs || {}).some(j => j.status === "working")); }
+function drWorking() { const ss = drSer() ? drSer().sermons : []; return ss.some(s => Object.values(drX(s.date).jobs || {}).some(j => j.status === "working") || (drX(s.date).qa || []).some(q => q.status === "working")); }
 function drPoll() {
   clearTimeout(drTimer);
   if (location.hash.startsWith("#drafts") && drWorking()) drTimer = setTimeout(() => loadDrafts(drSer().name), 5000);
@@ -576,7 +618,7 @@ async function drSaveComm(date, cid) {
 async function drDelComm(date, cid, label) { if (confirm("Delete " + label + "?")) { drOpen = null; await drPost("/api/drafts/commentary", {date, id: cid, delete: true}); } }
 
 function mdHtml(t) {
-  const inl = x => esc(x).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/==(.+?)==/g, "<mark>$1</mark>").replace(/(^|\s)\*(\S.*?)\*(?=\s|$|[.,;:])/g, "$1<i>$2</i>");
+  const inl = x => esc(x.replace(/\\\*/g, "*")).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/==(.+?)==/g, "<mark>$1</mark>").replace(/(^|\s)\*(\S.*?)\*(?=\s|$|[.,;:])/g, "$1<i>$2</i>");
   let h = "", depth = 0;
   const close = to => { while (depth > to) { h += "</ul>"; depth--; } };
   String(t || "").split("\n").forEach(line => {
@@ -630,7 +672,13 @@ function drResult(st, s) {
   const x = drX(s.date), r = x[st.job];
   if (!r) return "";
   if (st.job === "resources") return '<div style="margin-top:8px">' + (r.items || []).map(i => '<div class="res"><a href="' + esc(i.url) + '" target="_blank"><b>' + esc(i.title) + '</b></a><div class="small mute">' + esc([i.author, i.source, i.kind].filter(Boolean).join(" · ")) + '</div><div class="small">' + esc(i.insight) + '</div></div>').join("") + '</div>';
-  if (st.job === "brief") return '<div class="links"><a href="#drafts/brief/' + s.date + '">Read study brief</a></div><div class="small mute clamp" style="margin-top:4px">' + esc(r.text.replace(/[#*=]/g, "").slice(0, 300)) + '</div>';
+  if (st.job === "brief") {
+    const qa = (x.qa || []).filter(q => q.status === "done"), kept = qa.filter(q => q.keep).length;
+    const prev = r.data ? r.data.big_idea : String(r.text || "").replace(/[#*=\\]/g, "");
+    return '<div class="links"><a href="#drafts/brief/' + s.date + '">' + (r.version === "final" ? "Read final brief" : "Read study brief") + '</a></div>' +
+      '<div class="small mute clamp" style="margin-top:4px">' + esc(String(prev || "").slice(0, 300)) + '</div>' +
+      (qa.length ? '<div class="tiny mute" style="margin-top:4px">' + qa.length + (qa.length === 1 ? ' question' : ' questions') + (kept ? ', ' + kept + ' kept' : '') + '</div>' : '');
+  }
   if (st.job === "onepage") return '<div class="links"><a href="#drafts/page/' + s.date + '">Open one-page brief</a></div>';
   if (st.job === "draft") return '<div class="links"><a href="' + esc(r.url) + '" target="_blank">Open Google Doc</a></div>';
   return "";
@@ -656,13 +704,75 @@ function drSeriesNote(field, label, qs, rows) {
     '<button class="btn" onclick="drSave(\'' + id + '\',\'\',\'' + field + '\')">Save</button>' + drSaved((store.saved || {})[field]) + '</div>';
 }
 
-function drBriefPage(s) {
-  const x = drX(s.date), b = x.brief;
-  let h = '<div class="noprint" style="margin:0 4px 10px"><a class="lnk" href="#drafts/briefs">Back</a> <button class="lnk" onclick="print()">Print</button></div><div class="card">' + drHead(s);
-  if (x.passage_text) h += '<div class="scripture" style="margin-top:14px">' + esc(x.passage_text) + '</div>';
-  if (s.doc_text) h += '<h3 style="font-family:\'Libre Caslon Text\',Georgia,serif;font-weight:400;font-size:18px;margin:18px 0 6px">Your synopsis</h3><div class="small">' + nl(s.doc_text) + '</div>';
-  h += b ? mdHtml(b.text) : '<p class="mute">No study brief yet.</p>';
+function drBriefBody(s, b) {
+  const x = drX(s.date), d = b && b.data;
+  let h = '<div class="kick">' + esc(drSer().name) + ' · ' + fmt(s.date) + (b && b.version === "final" ? ' · Final brief' : '') + '</div>';
+  h += '<h1>' + esc(s.title) + '</h1><div class="ref">' + esc(drRef(s) || s.passage) + (drRef(s) ? '<a class="noprint" href="' + niv(drRef(s)) + '" target="_blank">NIV</a>' : '') + '</div>';
+  if (d && d.big_idea) h += '<div class="idea">' + esc(d.big_idea) + '</div>';
+  if (x.passage_text) h += '<details open><summary>The passage</summary><div class="scrip">' + esc(x.passage_text) + '</div></details>';
+  if (s.doc_text) h += '<details class="noprint"><summary>Your synopsis</summary><div class="syn">' + nl(s.doc_text) + '</div></details>';
+  if (!b) return h + '<p class="mute" style="margin-top:20px">No study brief yet.</p>';
+  if (!d) return h + mdHtml(b.text);
+  const note = n => '<div class="note"><span class="who' + (/^the text$/i.test(n.who || "") ? ' txt' : '') + '">' + esc(n.who || "") + '</span>' + esc(n.text || n.view || "") + '</div>';
+  if (d.setting) h += '<div class="lab">Setting</div><p>' + esc(d.setting) + '</p>';
+  h += '<div class="lab">Through the passage</div>';
+  (d.sections || []).forEach(sec => {
+    h += '<div class="sec"><span class="vv">' + esc(sec.ref || "") + '</span><h3>' + esc(sec.title || "") + '</h3>';
+    if (sec.summary) h += '<p>' + esc(sec.summary) + '</p>';
+    (sec.notes || []).forEach(n => h += note(n));
+    if ((sec.words || []).length) h += '<div class="words">' + sec.words.map(w => '<div><b>' + esc(w.term) + '</b>' + (w.original ? ' <i>' + esc(w.original) + '</i>' : '') + ' · ' + esc(w.note) + '</div>').join("") + '</div>';
+    h += '</div>';
+  });
+  if ((d.debates || []).length) h += '<div class="lab">Where they disagree</div>' + d.debates.map(db => '<div class="deb"><div class="dq">' + esc(db.question) + '</div>' + (db.views || []).map(note).join("") + '</div>').join("");
+  if ((d.sources || []).length) h += '<div class="lab">Other sources</div>' + d.sources.map(r => '<div class="src"><b>' + esc(r.title) + '.</b> ' + esc(r.text) + '</div>').join("");
+  if ((d.questions || []).length) h += '<div class="lab">Questions to settle</div><ol class="qs">' + d.questions.map(q => '<li><span>' + esc(q) + '</span></li>').join("") + '</ol>';
+  return h + '<div class="stamp">' + (b.version === "final" ? 'Final brief, ' : 'First brief, ') + esc((b.at || "").slice(5, 10).replace("-", "/")) + ' ' + esc((b.at || "").slice(11)) + '</div>';
+}
+function drAnswer(t) {
+  return String(t || "").split(/\n\s*\n/).map(p => '<p>' + esc(p.trim()).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\n/g, "<br>") + '</p>').join("");
+}
+function drAsk(s) {
+  const x = drX(s.date), qa = x.qa || [], fj = (x.jobs || {}).final, b = x.brief;
+  let h = '<div class="ask noprint"><h2>Your questions</h2>';
+  if (!b) return h + '<p class="small mute">Write the study brief first.</p></div>';
+  h += '<div class="small mute">Answers come from your commentaries first. Keep the ones you want in the final brief.</div>';
+  qa.forEach(q => {
+    h += '<div class="qa"><div class="qq">' + esc(q.q) + '</div>';
+    if (q.status === "working") h += '<div class="small q-text" style="margin-top:6px">Working… asked ' + esc(q.at.slice(11)) + '</div>';
+    else if (q.status === "error") h += '<div class="small bad-text" style="margin-top:6px">Didn’t finish: ' + esc(q.error || "") + '</div>';
+    else h += '<div class="aa">' + drAnswer(q.a) + '</div>';
+    h += '<div class="acts">';
+    if (q.status === "done") h += '<button class="chip' + (q.keep ? ' kept' : '') + '" onclick="drQa(\'' + s.date + '\',\'' + q.id + '\',' + (!q.keep) + ')">' + (q.keep ? '✓ Kept' : 'Keep') + '</button>';
+    if (q.in_final && q.keep) h += '<span class="tiny mute">In the final brief</span>';
+    if (q.status !== "working") h += '<span class="grow"></span><button class="lnk" onclick="drQaDel(\'' + s.date + '\',\'' + q.id + '\')">Delete</button>';
+    h += '</div></div>';
+  });
+  h += '<textarea id="ask' + s.date + '" data-keep="1" oninput="this.dataset.dirty=1" class="inp" rows="3" placeholder="Ask about this passage"></textarea>' +
+    '<button class="btn" onclick="drAskSend(\'' + s.date + '\')">Ask</button>';
+  const kept = qa.filter(q => q.keep && q.status === "done");
+  const changed = b.version !== "final" || kept.map(q => q.id).join() !== qa.filter(q => q.in_final).map(q => q.id).join();
+  if (fj && fj.status === "working") h += '<div class="small q-text" style="margin-top:14px">Making the final brief… started ' + esc(fj.at.slice(11)) + '. This takes a few minutes.</div>';
+  else {
+    if (fj && fj.status === "error") h += '<div class="small bad-text" style="margin-top:14px">Final brief didn’t finish: ' + esc(fj.error) + '</div>';
+    if (kept.length && changed) h += '<div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line)"><button class="btn" onclick="drRun(\'' + s.date + '\',\'final\')">' + (b.version === "final" ? 'Remake final brief' : 'Make final brief') + '</button> <span class="small mute">with ' + kept.length + (kept.length === 1 ? ' kept answer' : ' kept answers') + '</span></div>';
+  }
   return h + '</div>';
+}
+async function drAskSend(date) {
+  const el = $("#ask" + date);
+  if (!el.value.trim()) return;
+  const q = el.value; el.value = ""; el.dataset.dirty = "";
+  await drPost("/api/drafts/ask", {date, question: q});
+}
+async function drQa(date, id, keep) { await drPost("/api/drafts/qa", {date, id, keep}); }
+async function drQaDel(date, id) { if (confirm("Delete this question and answer?")) await drPost("/api/drafts/qa", {date, id, delete: true}); }
+function drBriefPage(s) {
+  const x = drX(s.date), ss = drSer().sermons, i = ss.findIndex(z => z.date === s.date);
+  let h = '<div class="noprint row" style="margin:0 4px 10px;align-items:center"><a class="lnk" href="#drafts/briefs">Back</a><span class="grow"></span>' +
+    (i > 0 ? '<a class="lnk" href="#drafts/brief/' + ss[i - 1].date + '">‹ Prev</a>' : '') + (i < ss.length - 1 ? '<a class="lnk" href="#drafts/brief/' + ss[i + 1].date + '">Next ›</a>' : '') +
+    ' <button class="lnk" onclick="print()">Print</button></div>';
+  h += '<div class="bf">' + drBriefBody(s, x.brief) + '</div>';
+  return h + drAsk(s);
 }
 function drOnePage(s) {
   const x = drX(s.date), o = (x.onepage || {}).data, store = DR.store || {};

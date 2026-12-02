@@ -37,7 +37,7 @@ _running = set()  # (series, date, kind) jobs alive in this process
 
 SERMON_NOTES = ("passage_text", "teaching", "theme", "character", "walkthrough")
 SERIES_NOTES = ("arc", "comm", "homiletic")
-KINDS = ("resources", "brief", "onepage", "draft")
+KINDS = ("resources", "brief", "final", "onepage", "draft")
 
 
 # ---- storage ----
@@ -153,6 +153,9 @@ def view(name: str, lines: List[str], today: dt.date) -> Dict:
                 for kind, j in x["jobs"].items():  # a job that died with an app restart
                     if j.get("status") == "working" and (name, s["date"], kind) not in _running:
                         j.update(status="error", error="Stopped when the app restarted. Try again.")
+                for q in x.get("qa", []):
+                    if q.get("status") == "working" and (name, s["date"], "qa:" + q["id"]) not in _running:
+                        q.update(status="error", error="Stopped when the app restarted. Ask again.")
             _save(d)
     return {"series_list": [{"name": x["name"], "start": x["start"], "count": len(x["sermons"])} for x in series],
             "current": cur, "store": store, "claude": claude_api.configured(), "google": google_api.connected()}
@@ -220,11 +223,18 @@ def _run(name: str, date: str, kind: str, lines: List[str], today: dt.date) -> N
         sermon = next(s for s in ser["sermons"] if s["date"] == date)
         with _lock:
             st = _series(_load(), name)
-        result = {"resources": _resources, "brief": _brief, "onepage": _onepage, "draft": _draft}[kind](ser, sermon, st)
+        result = {"resources": _resources, "brief": _brief, "final": _final, "onepage": _onepage, "draft": _draft}[kind](ser, sermon, st)
         with _lock:
             d = _load()
             x = _sermon(_series(d, name), date)
-            x[kind] = dict(result, at=_now())
+            if kind in ("brief", "final"):  # both write the brief; the one before is kept as brief_prev
+                if x.get("brief"):
+                    x["brief_prev"] = x["brief"]
+                for q in x.get("qa", []):
+                    q["in_final"] = kind == "final" and q["id"] in result.get("answers", [])
+                x["brief"] = dict(result, at=_now())
+            else:
+                x[kind] = dict(result, at=_now())
             x["jobs"][kind] = {"status": "done", "at": _now()}
             _save(d)
         _mirror_later(name)
@@ -264,8 +274,8 @@ def _notes_context(ser: Dict, s: Dict, st: Dict) -> str:
              ("Homiletic goal for the series", st.get("homiletic")), ("Teaching notes (Danny)", x.get("teaching")),
              ("Theme notes (Danny)", x.get("theme")), ("Character notes (Danny)", x.get("character")),
              ("Walk-through summary (Danny, after walking the text)", x.get("walkthrough"))]
-    if (x.get("brief") or {}).get("text"):
-        parts.append(("Study brief", x["brief"]["text"]))
+    if x.get("brief"):
+        parts.append(("Study brief", brief_md(x["brief"])))
     if (x.get("onepage") or {}).get("data"):
         parts.append(("One-page brief", json.dumps(x["onepage"]["data"], indent=1)))
     return "\n\n".join("%s:\n%s" % (k, v.strip()) for k, v in parts if v and v.strip())
@@ -303,26 +313,198 @@ Finish with only a JSON array in a ```json block: [{"title", "author", "kind": "
     return {"items": [{k: str(i.get(k, "")) for k in ("title", "author", "kind", "source", "url", "insight")} for i in items]}
 
 
+# ---- study briefs (Danny, Dec 2, 2026: optimized for reading and getting his mind around the passage) ----
+# A brief walks the passage in order, with what each commentator says folded in where it applies.
+# Stored as JSON (brief["data"]); brief_md() turns it into text for the Google Doc copy and for later steps.
+# Older briefs (Dec 1) are markdown in brief["text"].
+BRIEF_SCHEMA = """Return only JSON in a ```json block:
+{"big_idea": "2 or 3 plain sentences: what this passage is doing and why it matters in the book",
+ "setting": "one short paragraph: what came before, where this sits in the book, anything needed to follow the story",
+ "sections": [
+   {"ref": "vv. 22-24a", "title": "a short plain label for this movement of the text",
+    "summary": "what happens or what is said here, in plain language, 1 to 3 sentences",
+    "notes": [{"who": "commentator's last name, or 'The text' for an observation from the text itself", "text": "what they say about these verses, 1 to 3 sentences"}],
+    "words": [{"term": "the English word", "original": "the Hebrew or Greek in plain letters, only when it matters", "note": "what it means here, one sentence"}]}],
+ "debates": [{"question": "the interpretive question, plainly", "views": [{"who": "name", "view": "their position, one or two sentences"}]}],
+ "sources": [{"title": "author, short title (journal or site, year)", "text": "what it adds to this passage, one or two sentences"}],
+ "questions": ["a decision Danny will have to make to preach it, one or two sentences"]}"""
+
+BRIEF_RULES = """Writing rules for the brief:
+- Walk the passage in order. 3 to 6 sections that follow the natural movements of the text, every verse covered once.
+- Under each section, put each commentator's point where it applies, named. Most sections need 1 to 3 notes; skip a
+  commentator who says nothing about those verses. Use "The text" for an observation anyone can see in the text.
+- Words: only the 0 to 3 terms per section that change how the text reads. Transliterate in plain letters with no diacritics
+  or special characters (abaq, nasal, hazaq); leave "original" empty when the English is enough.
+- Debates: only real disagreements among the commentators or well-known interpretive cruxes; mark contested positions as contested. 0 to 4.
+- Sources: the web resources listed, each named, only what bears on this passage. 0 to 6.
+- Questions: 3 to 5.
+- About 900 to 1,400 words in all. Plain sentences, plain labels. No introduction, no summary, no editorial framing,
+  no telling Danny how to feel. Don't restate his synopsis back to him. No markdown inside the JSON strings.
+- Use only what's in the commentaries and resources given and well-established facts about the text. Never invent
+  quotes, page numbers or positions. If no commentaries were pasted, work from the text and resources and say in the
+  first note of the first section that no commentaries were pasted."""
+
+
+def _resources_text(x: Dict) -> str:
+    res = (x.get("resources") or {}).get("items") or []
+    if not res:
+        return ""
+    return "\n\nWeb resources found:\n" + "\n".join("- %s (%s, %s) %s: %s" % (r["title"], r["author"], r["source"], r["url"], r["insight"]) for r in res)
+
+
+def _brief_out(text: str) -> Dict:
+    data = _json_out(text)
+    if not isinstance(data, dict) or not data.get("sections"):
+        raise ValueError("Claude didn't return a brief")
+    return data
+
+
 def _brief(ser: Dict, s: Dict, st: Dict) -> Dict:
     x = st["sermons"].get(s["date"], {})
-    res = (x.get("resources") or {}).get("items") or []
     system = claude_api.DANNY_RULES + """
 
 Task: write Danny's study brief for one passage: what he reads before he writes his own notes on it, so he has his
-mind around the passage. About 1 to 2 printed pages (700 to 1,100 words). Markdown with ## section labels, these sections in order:
-## The passage at a glance  (setting, where it sits in the book, the flow of the passage in a few short lines)
-## What your commentaries say  (synthesize the commentaries Danny pasted, organized by topic: structure, key words
-   (Hebrew/Greek where it matters), interpretive questions. Name which commentator says what. Where they disagree, say so.)
-## Additional insights  (from the web resources listed; name the source for each)
-## Questions to settle  (3 to 5 decisions Danny will have to make to preach it)
-Plain labels, no introduction, no closing summary, no editorial framing. Don't restate Danny's synopsis back to him.
-Use only what's in the commentaries and resources given and well-established facts about the text; never invent quotes or page numbers.
-If no commentaries were pasted, say so in one line under that heading and work from the text and resources."""
-    msg = _sermon_context(ser, s, st, commentaries=True)
-    if res:
-        msg += "\n\nWeb resources found:\n" + "\n".join("- %s (%s, %s) %s: %s" % (r["title"], r["author"], r["source"], r["url"], r["insight"]) for r in res)
-    text = claude_api.chat(system, [{"role": "user", "content": msg}], max_tokens=5000, timeout=600)
-    return {"text": text}
+mind around the passage. He reads it on his phone or printed.
+""" + BRIEF_RULES + "\n\n" + BRIEF_SCHEMA
+    msg = _sermon_context(ser, s, st, commentaries=True) + _resources_text(x)
+    text = claude_api.chat(system, [{"role": "user", "content": msg}], max_tokens=8000, timeout=600)
+    return {"data": _brief_out(text), "version": "first"}
+
+
+def _final(ser: Dict, s: Dict, st: Dict) -> Dict:
+    """The final brief: the current brief rewritten with the answers Danny kept worked into the right places."""
+    x = st["sermons"].get(s["date"], {})
+    kept = [q for q in x.get("qa", []) if q.get("keep") and q.get("status") == "done"]
+    if not kept:
+        raise ValueError("No answers kept yet")
+    system = claude_api.DANNY_RULES + """
+
+Task: Danny read his study brief for this passage, asked questions, and kept some of the answers. Rewrite the brief
+with what the kept answers established worked into the places they belong: a note under the section of verses it
+explains, a word under that section, a debate, or a sharpened question to settle. Where an answer settles one of the
+questions to settle, drop that question or replace it with what's still open. Keep everything else in the brief that
+is still accurate. The answers' attributions carry over (name the commentator; anything not from his commentaries
+keeps its "not in your commentaries" status by naming its source or "General knowledge").
+""" + BRIEF_RULES.replace("About 900 to 1,400 words in all.", "It can run longer than the first brief by what the answers add.") + "\n\n" + BRIEF_SCHEMA
+    msg = (_sermon_context(ser, s, st, commentaries=True) + _resources_text(x) +
+           "\n\nThe current brief:\n" + brief_md(x.get("brief") or {}) +
+           "\n\nAnswers Danny kept:\n" + "\n\n".join("Q: %s\nA: %s" % (q["q"], q["a"]) for q in kept))
+    text = claude_api.chat(system, [{"role": "user", "content": msg}], max_tokens=10000, timeout=600)
+    return {"data": _brief_out(text), "version": "final", "answers": [q["id"] for q in kept]}
+
+
+def brief_md(b: Dict) -> str:
+    """A brief as plain markdown (Google Doc copy, context for later steps)."""
+    if not b:
+        return ""
+    d = b.get("data")
+    if not d:
+        return b.get("text", "")
+    out = []
+    if d.get("big_idea"):
+        out += ["## The big idea", d["big_idea"]]
+    if d.get("setting"):
+        out += ["## Setting", d["setting"]]
+    for sec in d.get("sections", []):
+        out.append("## %s: %s" % (sec.get("ref", ""), sec.get("title", "")))
+        if sec.get("summary"):
+            out.append(sec["summary"])
+        for n in sec.get("notes", []):
+            out.append("- **%s.** %s" % (n.get("who", ""), n.get("text", "")))
+        for w in sec.get("words", []):
+            orig = (" (%s)" % w["original"]) if w.get("original") else ""
+            out.append("- **%s**%s: %s" % (w.get("term", ""), orig, w.get("note", "")))
+    if d.get("debates"):
+        out.append("## Where they disagree")
+        for db in d["debates"]:
+            out.append("**%s**" % db.get("question", ""))
+            for v in db.get("views", []):
+                out.append("- **%s.** %s" % (v.get("who", ""), v.get("view", "")))
+    if d.get("sources"):
+        out.append("## Other sources")
+        for r in d["sources"]:
+            out.append("- **%s.** %s" % (r.get("title", ""), r.get("text", "")))
+    if d.get("questions"):
+        out.append("## Questions to settle")
+        out += ["%d. %s" % (i + 1, q) for i, q in enumerate(d["questions"])]
+    return "\n".join(out)
+
+
+# ---- questions after reading the brief (Danny, Dec 2, 2026) ----
+# Each sermon has qa: [{id, q, a, status working|done|error, at, keep, in_final}]. Answers draw on his pasted
+# commentaries first (named), then the web resources, then general knowledge, labeled. Kept answers go into the
+# final brief (job "final").
+def ask(name: str, date: str, question: str, lines: List[str], today: dt.date) -> None:
+    question = question.strip()
+    if not question:
+        raise ValueError("Type a question first.")
+    qid = uuid.uuid4().hex[:10]
+    with _lock:
+        d = _load()
+        x = _sermon(_series(d, name), date)
+        x.setdefault("qa", []).append({"id": qid, "q": question, "a": "", "status": "working", "at": _now(), "keep": False})
+        _save(d)
+    _running.add((name, date, "qa:" + qid))
+    threading.Thread(target=_answer, args=(name, date, qid, lines, today), name="draft-qa", daemon=True).start()
+
+
+def _answer(name: str, date: str, qid: str, lines: List[str], today: dt.date) -> None:
+    try:
+        ser = next(x for x in doc_series(lines, today) if x["name"] == name)
+        s = next(z for z in ser["sermons"] if z["date"] == date)
+        with _lock:
+            st = _series(_load(), name)
+        x = st["sermons"].get(date, {})
+        qa = x.get("qa", [])
+        item = next(q for q in qa if q["id"] == qid)
+        earlier = [q for q in qa if q["status"] == "done" and q["id"] != qid]
+        system = claude_api.DANNY_RULES + """
+
+Task: Danny has read his study brief on this passage and has a question. Answer it from his commentaries.
+- Start with what his pasted commentaries say, naming each commentator ("Waltke says…"). Give the substance, with the
+  Hebrew or Greek when it decides the question.
+- Then anything the web resources listed add, named.
+- If the commentaries and resources don't settle it, you may add what is well established in evangelical scholarship,
+  under a line that starts "Not in your commentaries:" and name the scholar or say it is general knowledge.
+- If his commentaries don't address the question at all, say so in the first sentence.
+- Where commentators disagree, say who holds what. Never invent quotes, page numbers or positions.
+- Answer exactly what he asked, as briefly as the question allows (usually 80 to 250 words). Short paragraphs.
+  You may use **bold** for a commentator's name at the start of a paragraph. No headings, no closing summary."""
+        msg = (_sermon_context(ser, s, st, commentaries=True) + _resources_text(x) +
+               "\n\nHis study brief:\n" + brief_md(x.get("brief") or {}))
+        if earlier:
+            msg += "\n\nEarlier questions and answers:\n" + "\n\n".join("Q: %s\nA: %s" % (q["q"], q["a"]) for q in earlier[-6:])
+        msg += "\n\nDanny's question: " + item["q"]
+        text = claude_api.chat(system, [{"role": "user", "content": msg}], max_tokens=2500, timeout=400)
+        _qa_update(name, date, qid, a=text, status="done", at=_now())
+        _mirror_later(name)
+    except Exception as e:
+        _qa_update(name, date, qid, status="error", error="%s: %s" % (type(e).__name__, str(e)[:300]), at=_now())
+    finally:
+        _running.discard((name, date, "qa:" + qid))
+
+
+def _qa_update(name: str, date: str, qid: str, **kw) -> None:
+    with _lock:
+        d = _load()
+        for q in _sermon(_series(d, name), date).get("qa", []):
+            if q["id"] == qid:
+                q.update(kw)
+        _save(d)
+
+
+def qa_set(name: str, date: str, qid: str, keep: Optional[bool] = None, delete: bool = False) -> None:
+    with _lock:
+        d = _load()
+        x = _sermon(_series(d, name), date)
+        if delete:
+            x["qa"] = [q for q in x.get("qa", []) if q["id"] != qid]
+        elif keep is not None:
+            for q in x.get("qa", []):
+                if q["id"] == qid:
+                    q["keep"] = bool(keep)
+        _save(d)
+    _mirror_later(name)
 
 
 def _onepage(ser: Dict, s: Dict, st: Dict) -> Dict:
@@ -537,8 +719,15 @@ def _mirror(name: str) -> None:
                                  ("walkthrough", "Walk-through summary")):
                     if x.get(k):
                         lines += ["### " + label] + x[k].splitlines()
-                if (x.get("brief") or {}).get("text"):
-                    lines += ["### Study brief"] + [l.replace("## ", "") for l in x["brief"]["text"].splitlines()]
+                if x.get("brief"):
+                    label = "Study brief (final)" if x["brief"].get("version") == "final" else "Study brief"
+                    lines += ["### " + label] + [("**%s**" % l[3:]) if l.startswith("## ") else l
+                                                 for l in brief_md(x["brief"]).splitlines()]
+                done = [q for q in x.get("qa", []) if q.get("status") == "done"]
+                if done:
+                    lines.append("### Questions and answers")
+                    for q in done:
+                        lines += ["**Q: %s**%s" % (q["q"], " (kept)" if q.get("keep") else "")] + q["a"].splitlines()
                 if (x.get("draft") or {}).get("url"):
                     lines += ["Rough draft: " + x["draft"]["url"]]
             md = "\n".join(l for l in lines)

@@ -20,7 +20,9 @@ Endpoints
   POST /api/drafts/pick        {"series"}  which series the wizard is on
   POST /api/drafts/note        {"series", "date" (empty = series note), "field", "value"}
   POST /api/drafts/commentary  {"series", "date", "id" (empty = new), "label", "text", "delete"}
-  POST /api/drafts/run         {"series", "date", "kind": resources|brief|onepage|draft}  starts a Claude job
+  POST /api/drafts/run         {"series", "date", "kind": resources|brief|final|onepage|draft}  starts a Claude job
+  POST /api/drafts/ask         {"series", "date", "question"}  a question about the study brief (answered in the background)
+  POST /api/drafts/qa          {"series", "date", "id", "keep": true|false | "delete": true}
   GET  /api/status      what the server is doing (no secrets)
   GET  /auth/google     start the Google sign-in (danny@3crosses.church)
   GET  /auth/youtube    second sign-in, as the 3Crosses Church channel (caption downloads)
@@ -272,6 +274,28 @@ def api_drafts_run(body: Dict = Body(...)) -> JSONResponse:
         drafts.start(name, str(body.get("date", "")), kind, data.cached().get("lines", []), data.now().date())
     except ValueError as e:
         return JSONResponse({"error": str(e)}, status_code=400)
+    return _drafts(name)
+
+
+@app.post("/api/drafts/ask")
+def api_drafts_ask(body: Dict = Body(...)) -> JSONResponse:
+    name = str(body.get("series", ""))
+    if not claude_api.configured():
+        return JSONResponse({"error": "ANTHROPIC_API_KEY isn't set on the Mac mini yet"}, status_code=400)
+    try:
+        drafts.ask(name, str(body.get("date", "")), str(body.get("question", "")), data.cached().get("lines", []),
+                   data.now().date())
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+    return _drafts(name)
+
+
+@app.post("/api/drafts/qa")
+def api_drafts_qa(body: Dict = Body(...)) -> JSONResponse:
+    name = str(body.get("series", ""))
+    keep = body.get("keep")
+    drafts.qa_set(name, str(body.get("date", "")), str(body.get("id", "")),
+                  keep=None if keep is None else bool(keep), delete=bool(body.get("delete")))
     return _drafts(name)
 
 
