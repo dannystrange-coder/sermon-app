@@ -5,6 +5,7 @@ Endpoints
   GET  /api/data        Sundays, Danny's sermons with deadlines, prep runway, today's work
   POST /api/refresh     re-read the preaching doc and calendars now
   POST /api/add_block   {"date": "YYYY-MM-DD"}: add a 6-hour Sermon Prep block that day, then re-read
+  POST /api/review_post {"date": "YYYY-MM-DD", "sent": true|false}: mark my draft as posted to #sermon-review
   GET  /api/devotional  books with passage outlines, notes and the series-planning conversation
   POST /api/devotional/plan    {"name", "text"}   set or replace a book's dated plan (keeps notes)
   POST /api/devotional/note    {"name", "idx", "text"}
@@ -119,6 +120,15 @@ def api_add_block(body: Dict = Body(...)) -> JSONResponse:
         data.add_block(str(body.get("date", "")))
     except Exception as e:
         return JSONResponse({"error": "%s: %s" % (type(e).__name__, str(e)[:200])}, status_code=500)
+    return api_data()
+
+
+@app.post("/api/review_post")
+def api_review_post(body: Dict = Body(...)) -> JSONResponse:
+    try:
+        data.mark_review_post(str(body.get("date", "")), bool(body.get("sent")))
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
     return api_data()
 
 

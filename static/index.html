@@ -279,6 +279,14 @@ function blockRow(g, big) {
 function pToday() {
   const w = D.week; let h = alertsHtml(["urgent", "warn", "question"]) + connectCard();
   h += '<h2 style="margin:6px 4px 10px">This week</h2>';
+  (D.uploads || []).forEach((u, i) => {
+    if (u.sent) { h += '<div class="card small mute">✓ Draft of ' + esc(u.title) + ' posted to the sermon review team ' + fmt(u.sent) + ' · <button class="lnk" onclick="reviewPost(' + i + ',false)">Undo</button></div>'; return; }
+    h += '<div class="card"><div class="when">Review ' + fmt(u.review) + '</div><div class="big">Upload draft to sermon review team</div>';
+    h += '<div class="small mute">' + esc(u.title) + ' · ' + short(u.date) + '</div>';
+    h += '<div class="small" style="background:var(--panel);border-radius:10px;padding:9px 11px;margin:10px 0;white-space:pre-wrap;word-break:break-word">' + esc(u.message) + '</div>';
+    h += '<button class="btn" onclick="reviewPost(' + i + ',true)">Copy message and open Slack</button>';
+    h += '<div class="links"><a href="' + esc(u.link) + '" target="_blank">Open draft</a></div></div>';
+  });
   w.guest_comments.forEach(g => {
     h += '<div class="card"><div class="when">Comments by ' + fmt(g.comment_by) + '</div><div class="big">' + (g.who ? 'Comment on ' + esc(g.who) + '’s sermon' : 'Comment on sermon') + '</div>';
     h += '<div class="small mute">' + esc(g.title) + ' · ' + short(g.date) + ' · review ' + fmt(g.review) + '</div>';
@@ -295,6 +303,19 @@ function pToday() {
     h += '</div>';
   }
   return h;
+}
+
+// Upload my draft to #sermon-review (Danny, Dec 3, 2026): Slack can't take a pre-filled message from a link,
+// so the button copies the message and opens the channel; he pastes and sends.
+function copyText(t) {
+  try { if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(t); return; } } catch (e) {}
+  const ta = document.createElement("textarea"); ta.value = t; ta.style.position = "fixed"; ta.style.opacity = "0";
+  document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); } catch (e) {} ta.remove();
+}
+async function reviewPost(i, sent) {
+  const u = D.uploads[i];
+  if (sent) { copyText(u.message); window.open(u.slack_url, "_blank"); }
+  try { D = await api("/api/review_post", {date: u.date, sent}); render(); } catch (e) { alert(e.message); }
 }
 
 // ---- Sermons (all Sundays by series; Danny's with their prep) ----

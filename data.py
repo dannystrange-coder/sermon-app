@@ -238,6 +238,56 @@ def guest_reminders(doc: Dict, review_days, posts: Optional[List[Dict]], today: 
     return out
 
 
+# ---- upload my draft to the sermon review team (Danny, Dec 3, 2026) ----
+# Once the review before his sermon's is over and his draft is written (link with [DRAFT]), This week shows
+# "Upload draft to sermon review team" with a button that copies a message (title, passage, link) and opens
+# #sermon-review in Slack; he pastes and sends. Tapping it records the date in data/review_posts.json.
+REVIEW_POSTS = os.path.join(DATA, "review_posts.json")
+SLACK_REVIEW_URL = os.environ.get("SLACK_REVIEW_URL", "https://3crosseshub.slack.com/archives/C01JFGKTRDZ")
+
+
+def _posts_sent() -> Dict:
+    try:
+        with open(REVIEW_POSTS) as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def mark_review_post(date: str, sent: bool) -> None:
+    dt.date.fromisoformat(date)
+    x = _posts_sent()
+    if sent:
+        x[date] = now().date().isoformat()
+    else:
+        x.pop(date, None)
+    os.makedirs(DATA, exist_ok=True)
+    with open(REVIEW_POSTS, "w") as f:
+        json.dump(x, f, indent=1)
+
+
+def _long(x: dt.date) -> str:
+    return "%s, %s %d" % (x.strftime("%A"), x.strftime("%B"), x.day)
+
+
+def review_uploads(dl: List[Dict], today: dt.date) -> List[Dict]:
+    sent = _posts_sent()
+    out = []
+    for s in dl:
+        if s["stage"] != "rough" or not s.get("review") or not s.get("link"):
+            continue
+        rvd = plan.d(s["review"])
+        if not (rvd - dt.timedelta(days=6) <= today <= rvd):  # after the previous week's review, through this one
+            continue
+        day = plan.d(s["date"])
+        notes = rvd - dt.timedelta(days=1)
+        msg = "Here's my draft for %s: %s%s. Notes by %s, please.\n%s" % (
+            _long(day), s["title"], (" (%s)" % s["passage"]) if s.get("passage") else "", _long(notes), s["link"])
+        out.append({"date": s["date"], "title": s["title"], "passage": s.get("passage", ""), "link": s["link"],
+                    "review": s["review"], "message": msg, "slack_url": SLACK_REVIEW_URL, "sent": sent.get(s["date"])})
+    return out
+
+
 PREP_HOURS = {0: (9, 15), 2: (10, 16), 3: (9, 15)}  # Danny's usual blocks: Mon 9-3, Wed 10-4, Thu 9-3
 
 
@@ -276,5 +326,6 @@ def build() -> Dict:
             "sundays": sundays, "mine": dl, "series": plan.series_view(doc, dl, sched),
             "blocks": sched["blocks"], "alerts": plan.alerts(dl, sched, n),
             "week": plan.week_view(sched, dl, guests, n), "guests": guests,
+            "uploads": review_uploads(dl, n.date()),
             "slack": {"configured": slack.configured(), "error": status.get("slack_error")},
             "stages": plan.STAGE_LABEL}
