@@ -2,9 +2,8 @@
 Series doc. Read-only for now. Upcoming series on top, the archive below, search over titles, passages,
 speakers and the YouTube transcripts.
 
-Data: data/sermons.db (db.py) for every sermon; the preaching doc's upcoming section (data/cache.json lines)
-for what the database doesn't hold yet: each series' intro text (big idea, flow line, theme verse) and the
-full description under each upcoming sermon line.
+Data: data/sermons.db (db.py) for every sermon, series intro (big idea, flow line, theme verse) and sermon
+description, past and upcoming (synopses.py keeps those).
 
 Served at /schedule on Danny's site and at / on the team site (TEAM_HOST, see access.py).
 """
@@ -15,63 +14,13 @@ from typing import Dict, List, Optional
 
 import db
 
-MONTHS = {m: i for i, m in enumerate(["january", "february", "march", "april", "may", "june", "july", "august",
-                                         "september", "october", "november", "december"], 1)}
-DATE_RE = re.compile(r"\b(January|February|March|April|May|June|July|August|September|October|November|December)"
-                     r"\s+(\d{1,2}),\s*(\d{4})", re.I)
-
-
-def clean(t: str) -> str:
-    """Doc markdown -> plain text: links to their text, no bold/italic marks or escapes."""
-    t = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", t)
-    t = t.replace("\\[", "[").replace("\\]", "]").replace("\\", "")
-    t = re.sub(r"\*\*|__|(?<!\w)\*(?!\s)|(?<!\s)\*(?!\w)", "", t)
-    t = re.sub(r"<!--.*?-->", "", t)
-    return re.sub(r"\s+", " ", t).strip()
-
-
-def _iso(line: str) -> Optional[str]:
-    m = DATE_RE.search(line)
-    if not m:
-        return None
-    try:
-        return dt.date(int(m.group(3)), MONTHS[m.group(1).lower()], int(m.group(2))).isoformat()
-    except ValueError:
-        return None
-
-
-def doc_extras(lines: List[str]) -> Dict:
-    """From the doc's UPCOMING part: {"series": {name: [paragraphs]}, "sermons": {date: [paragraphs]}}."""
-    series: Dict[str, List[str]] = {}
-    sermons: Dict[str, List[str]] = {}
-    cur_series, cur_date, before_first = None, None, False
-    for raw in lines:
-        s = raw.strip()
-        if s.startswith("### PAST SERIES"):
-            break
-        if s.startswith("####"):
-            cur_series = clean(s.lstrip("#"))
-            series[cur_series] = []
-            cur_date, before_first = None, True
-            continue
-        date = _iso(s) if "|" in s else None
-        if date:
-            cur_date, before_first = date, False
-            sermons.setdefault(date, [])
-            continue
-        txt = clean(re.sub(r"^\s*(?:[-*]|\d+\.)\s+", "• " if re.match(r"^\s*[-*]\s", raw) else "", raw))
-        if not txt or txt in ("•",):
-            continue
-        if before_first and cur_series:
-            series[cur_series].append(txt)
-        elif cur_date:
-            sermons[cur_date].append(txt)
-    return {"series": series, "sermons": sermons}
+import synopses
+from synopses import clean, doc_extras, _iso  # noqa: F401  (moved to synopses.py)
 
 
 def _rows(con: sqlite3.Connection) -> List[Dict]:
     q = """SELECT s.id, s.date, s.title, s.passage, s.part, s.link, s.video, s.description, s.note, s.no_sermon,
-                  s.unknown, s.draft, s.checked, s.series_id, r.name AS series, r.start_date, r.end_date,
+                  s.unknown, s.draft, s.checked, s.series_id, r.name AS series, r.start_date, r.end_date, r.intro AS series_intro,
                   (SELECT group_concat(sp.name, ', ') FROM (SELECT x.speaker_id, x.position FROM sermon_speakers x
                      WHERE x.sermon_id = s.id ORDER BY x.position) y JOIN speakers sp ON sp.id = y.speaker_id) AS speakers,
                   (SELECT group_concat(t.name, '|') FROM sermon_tags st JOIN tags t ON t.id = st.tag_id
@@ -123,12 +72,11 @@ def _sermon(d: Dict, desc: Optional[List[str]] = None) -> Dict:
             "series": d.get("series") or "",
             "link": d["link"], "video": d["video"], "transcript": d["transcript"], "no_sermon": d["no_sermon"],
             "unknown": d["unknown"], "draft": d["draft"],
-            "description": desc if desc is not None else ([d["description"]] if d.get("description") else [])}
+            "description": synopses.paras(d.get("description") or "")}
 
 
 def build(lines: Optional[List[str]] = None, today: Optional[dt.date] = None) -> Dict:
     today_s = (today or dt.date.today()).isoformat()
-    extras = doc_extras(lines if lines is not None else db.doc_lines())
     con = db.connect()
     rows = _rows(con)
     con.close()
@@ -149,8 +97,8 @@ def build(lines: Optional[List[str]] = None, today: Optional[dt.date] = None) ->
         first = min(x["date"] for x in g["sermons"])
         current = last >= today_s
         out = {"kind": g["kind"], "name": g["name"], "start": first, "end": last,
-               "intro": extras["series"].get(g["name"], []) if current else [],
-               "sermons": [_sermon(x, extras["sermons"].get(x["date"]) if current else None) for x in g["sermons"]]}
+               "intro": synopses.paras(g["sermons"][0].get("series_intro") or "") if g["kind"] == "series" else [],
+               "sermons": [_sermon(x) for x in g["sermons"]]}
         (upcoming if current else archive).append(out)
     archive.reverse()
     return {"today": today_s, "upcoming": upcoming, "archive": archive, "books": BOOKS,

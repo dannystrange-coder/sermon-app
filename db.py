@@ -20,6 +20,7 @@ from typing import Dict, List, Optional
 
 import people
 import preaching
+import synopses
 import youtube
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -33,7 +34,8 @@ CREATE TABLE speaker_aliases (
   alias TEXT NOT NULL, speaker_id TEXT NOT NULL REFERENCES speakers(id), PRIMARY KEY (alias, speaker_id));
 CREATE TABLE series (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT NOT NULL UNIQUE,
-  start_date TEXT, end_date TEXT, note TEXT, checked INTEGER NOT NULL DEFAULT 0);
+  start_date TEXT, end_date TEXT, note TEXT, checked INTEGER NOT NULL DEFAULT 0,
+  intro TEXT NOT NULL DEFAULT '');      -- series intro (big idea, flow line, theme verse), synopses.py
 CREATE TABLE sermons (
   id INTEGER PRIMARY KEY,
   date TEXT NOT NULL,                 -- YYYY-MM-DD
@@ -191,7 +193,8 @@ def _build(path: str, lines: Optional[List[str]], today: Optional[dt.date]) -> D
             last_checked = max(last_checked, x["date"])
 
     # 2. the doc's upcoming part, after the last checked Sunday
-    parsed = preaching.parse(lines if lines is not None else doc_lines(), today)
+    lines = lines if lines is not None else doc_lines()
+    parsed = preaching.parse(lines, today)
     for grp in parsed["series"]:
         rows = [s for s in grp["sermons"] if s["date"] > last_checked]
         if not rows:
@@ -223,6 +226,15 @@ def _build(path: str, lines: Optional[List[str]], today: Optional[dt.date]) -> D
             if "celebrate new life" in low:
                 tags.append("Celebrate New Life")
             add_tags(sid, tags)
+
+    # 2b. series intros and sermon descriptions (synopses.py keeps them; the doc's upcoming text is copied in)
+    store = synopses.capture(synopses.doc_extras(lines))
+    for name, ps in store["series"].items():
+        con.execute("UPDATE series SET intro=? WHERE name=?", (synopses.text(ps), name))
+    for date, ps in store["sermons"].items():
+        con.execute("UPDATE sermons SET description=? WHERE date=?", (synopses.text(ps), date))
+    report["synopses"] = {"series": con.execute("SELECT COUNT(*) FROM series WHERE intro!=''").fetchone()[0],
+                          "sermons": con.execute("SELECT COUNT(*) FROM sermons WHERE description!=''").fetchone()[0]}
 
     # 3. YouTube: matched videos and caption transcripts (youtube.py keeps them in data/youtube.json)
     yt = youtube.load()
