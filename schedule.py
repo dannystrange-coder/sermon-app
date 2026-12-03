@@ -88,9 +88,39 @@ def _rows(con: sqlite3.Connection) -> List[Dict]:
     return out
 
 
+BOOKS = ["Genesis", "Exodus", "Leviticus", "Numbers", "Deuteronomy", "Joshua", "Judges", "Ruth", "1 Samuel", "2 Samuel",
+         "1 Kings", "2 Kings", "1 Chronicles", "2 Chronicles", "Ezra", "Nehemiah", "Esther", "Job", "Psalms", "Proverbs",
+         "Ecclesiastes", "Song of Songs", "Isaiah", "Jeremiah", "Lamentations", "Ezekiel", "Daniel", "Hosea", "Joel", "Amos",
+         "Obadiah", "Jonah", "Micah", "Nahum", "Habakkuk", "Zephaniah", "Haggai", "Zechariah", "Malachi", "Matthew", "Mark",
+         "Luke", "John", "Acts", "Romans", "1 Corinthians", "2 Corinthians", "Galatians", "Ephesians", "Philippians",
+         "Colossians", "1 Thessalonians", "2 Thessalonians", "1 Timothy", "2 Timothy", "Titus", "Philemon", "Hebrews", "James",
+         "1 Peter", "2 Peter", "1 John", "2 John", "3 John", "Jude", "Revelation"]
+_ALIASES = {"Psalm": "Psalms", "Ps": "Psalms", "Song of Solomon": "Song of Songs", "Matt": "Matthew", "Rom": "Romans",
+            "Eph": "Ephesians", "Phil": "Philippians", "Col": "Colossians", "Heb": "Hebrews", "Rev": "Revelation",
+            "Judg": "Judges", "Gen": "Genesis", "Ex": "Exodus", "Ecc": "Ecclesiastes", "Isa": "Isaiah"}
+_BOOK_RE = re.compile(r"\b((?:[123]\s?)?(?:%s))\b" % "|".join(
+    sorted([re.escape(b.split(" ", 1)[-1] if b[0].isdigit() else b) for b in BOOKS] + [re.escape(a) for a in _ALIASES],
+           key=len, reverse=True)))
+
+
+def books(passage: str) -> List[str]:
+    """'Genesis 3:8–15; 1 John 4' -> ['Genesis', '1 John'], in Bible order."""
+    found = set()
+    for m in _BOOK_RE.finditer(passage or ""):
+        name = re.sub(r"^([123])\s?", r"\1 ", m.group(1))
+        num = name[0] if name[0].isdigit() else ""
+        base = _ALIASES.get(name.split(" ", 1)[-1] if num else name, name.split(" ", 1)[-1] if num else name)
+        full = (num + " " + base) if num else base
+        if full in BOOKS:
+            found.add(full)
+    return sorted(found, key=BOOKS.index)
+
+
 def _sermon(d: Dict, desc: Optional[List[str]] = None) -> Dict:
     return {"id": d["id"], "date": d["date"], "title": d["title"] or ("No sermon" if d["no_sermon"] else "Untitled"),
             "passage": d["passage"], "speakers": d["speakers"] or "", "tags": d["tags"], "part": d["part"],
+            "speaker_list": [x for x in (d["speakers"] or "").split(", ") if x], "books": books(d["passage"]),
+            "series": d.get("series") or "",
             "link": d["link"], "video": d["video"], "transcript": d["transcript"], "no_sermon": d["no_sermon"],
             "unknown": d["unknown"], "draft": d["draft"],
             "description": desc if desc is not None else ([d["description"]] if d.get("description") else [])}
@@ -123,7 +153,7 @@ def build(lines: Optional[List[str]] = None, today: Optional[dt.date] = None) ->
                "sermons": [_sermon(x, extras["sermons"].get(x["date"]) if current else None) for x in g["sermons"]]}
         (upcoming if current else archive).append(out)
     archive.reverse()
-    return {"today": today_s, "upcoming": upcoming, "archive": archive,
+    return {"today": today_s, "upcoming": upcoming, "archive": archive, "books": BOOKS,
             "counts": {"sermons": sum(1 for d in rows if not d["no_sermon"]),
                        "transcripts": sum(1 for d in rows if d["transcript"])}}
 
@@ -163,7 +193,6 @@ def search(q: str, limit: int = 60) -> Dict:
         if not d:
             continue
         s = _sermon(d)
-        s["series"] = d["series"] or ""
         s["snippet"] = f.get("snippet", "")
         res.append(s)
     res.sort(key=lambda s: (not s["snippet"] and False, s["date"]), reverse=True)
