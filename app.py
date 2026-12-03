@@ -234,6 +234,8 @@ def api_dev_publish(body: Dict = Body(...)) -> JSONResponse:
         res = publish.publish(data.DOC_ID, devotional.get_plan(name), title, block)
         devotional.set_section(name, title, "published", {"block": block, "where": res["where"], "removes": res["removed"]})
         data.refresh()
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
     except Exception as e:
         return JSONResponse({"error": "%s: %s" % (type(e).__name__, str(e)[:300])}, status_code=500)
     return _dev()

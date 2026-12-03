@@ -12,8 +12,14 @@ Block format, one line per paragraph:
     Big idea paragraph
     *Flow → line*
     Theme Verse: "..." (Ref)
-    1. Title | Mark 1:1–15 | April 11, 2027 [Danny] [labels]
-       description          (indented lines = soft line breaks inside that numbered item)
+    1. Title | Mark 1:1–15 | April 11, 2027 [?] [labels]
+       description          (indented lines = the description, one paragraph after a soft line break)
+
+In the doc it's laid out like the series before it (Called by God; Danny, Dec 3, 2026): a blank line after the
+big idea and after the flow line, "Theme Verse" underlined with a soft line break after the verse, each Sunday a
+numbered item with a bold title, its labels highlighted yellow, then a soft line break and the description as one
+paragraph, 4 pt after each item. Preacher is [?] unless the plan names one: preachers are assigned later (Danny,
+Dec 3, 2026).
 """
 import datetime as dt
 import re
@@ -52,7 +58,7 @@ def _series_name(title: str) -> str:
 
 
 def sermon_line(book: str, x: Dict, n: int) -> str:
-    who = x.get("preacher") or "Danny"
+    who = x.get("preacher") or "?"
     tags = "".join(" [%s]" % l for l in x["labels"])
     passage = (book + " " + x["passage"]) if x["passage"] else ""
     return "%d. %s | %s | %s [%s]%s" % (n, x["title"] or passage, passage, _date_text(x["date"]), who, tags)
@@ -81,8 +87,8 @@ Output only the block, exactly in this format, nothing before or after:
 <Series big idea: 2-4 plain sentences on what this miniseries is about and what it asks of the listener, from his notes>
 *<flow line: the sermons' movement as short phrases joined with →>*
 Theme Verse: "<verse text, NIV>" (<reference>)
-<then each sermon line exactly as given below, each followed by 1-3 indented lines (three spaces) describing that sermon in his own words from his notes; shorten, don't add ideas he didn't write; if he has no notes for a Sunday, write one plain sentence from the passage and nothing more>
-Sermon lines (keep them character for character):
+<then each sermon line exactly as given below, each followed by ONE indented line (three spaces) of 2-3 sentences describing that sermon in his own words from his notes; shorten, don't add ideas he didn't write; if he has no notes for a Sunday, write one plain sentence from the passage and nothing more>
+Every sermon line below must appear, in order. Sermon lines (keep them character for character):
 {lines}"""
 
 
@@ -94,8 +100,28 @@ def draft(plan: Dict, title: str) -> str:
     notes = "\n\n".join("%s (%s %s): %s" % (x["title"] or "untitled", plan["name"], x["passage"], x["note"] or "(no notes)")
                         for x in es)
     system = claude_api.DANNY_RULES + "\n\n" + DRAFT_TASK.format(name=_series_name(title), lines=lines)
-    out = claude_api.chat(system, [{"role": "user", "content": "His notes for this miniseries:\n\n" + notes}], 2500)
+    out = claude_api.chat(system, [{"role": "user", "content": "His notes for this miniseries:\n\n" + notes}], 8000,
+                          timeout=300)
     return out.strip().strip("`").strip()
+
+
+def check_block(plan: Dict, title: str, block: str) -> List[str]:
+    """Sundays in the section with no numbered line in the block (a cut-off draft dropped May 16, Dec 3, 2026)."""
+    es = [x for x in section_entries(plan, title) if x["kind"] == "entry" and (x["passage"] or x["title"])]
+    have = set(block_dates(block))
+    return [x["date"] for x in es if x["date"] not in have]
+
+
+def block_dates(block: str) -> List[str]:
+    out = []
+    for line in block.splitlines():
+        t = line.strip()
+        if not (re.match(r"^\d+\.\s", t) or t.lower().startswith("standalone:")):
+            continue
+        m = re.search(r"([A-Z][a-z]+) (\d{1,2}), (\d{4})", t)
+        if m and m.group(1) in MONTHS_FULL:
+            out.append(dt.date(int(m.group(3)), MONTHS_FULL.index(m.group(1)) + 1, int(m.group(2))).isoformat())
+    return out
 
 
 # ---- writing to the doc ----
@@ -123,8 +149,9 @@ def _is_placeholder(text: str) -> bool:
     return rest == ""
 
 
-def plan_changes(doc: Dict, start: str, end: str) -> Tuple[int, List[Tuple[int, int, str]], str]:
-    """-> (insert index, [(start, end, text) to delete], where it goes in words)."""
+def plan_changes(doc: Dict, start: str, end: str, dates: Optional[List[str]] = None) -> Tuple[int, List[Tuple[int, int, str]], str]:
+    """-> (insert index, [(start, end, text) to delete], where it goes in words).
+    dates: only placeholder lines for these Sundays are removed (the ones the block has a line for)."""
     ps = _paragraphs(doc)
     stop = next((i for i, p in enumerate(ps) if "PAST SERIES" in p["text"].upper()), len(ps))
     first = dt.date.fromisoformat(start)
@@ -142,7 +169,7 @@ def plan_changes(doc: Dict, start: str, end: str) -> Tuple[int, List[Tuple[int, 
             continue
         if anchor is None:
             anchor = i
-        if first <= x <= last and _is_placeholder(t):
+        if first <= x <= last and _is_placeholder(t) and (dates is None or x.isoformat() in dates):
             deletes.append(i)
     if anchor is None:
         anchor = stop
@@ -169,54 +196,84 @@ def plan_changes(doc: Dict, start: str, end: str) -> Tuple[int, List[Tuple[int, 
     return ps[anchor]["start"] if anchor < len(ps) else ps[-1]["end"] - 1, dels, where
 
 
+YELLOW = {"color": {"rgbColor": {"red": 1, "green": 1}}}
+
+
 def _requests(block: str, at: int, dels: List[Tuple[int, int, str]]) -> List[Dict]:
-    """Delete placeholders (highest first), insert the block at `at`, then style it."""
-    paras = []  # (text, kind)
+    """Delete placeholders (highest first), insert the block at `at`, then style it like the series before it."""
+    paras = []  # [text, kind]
     for line in block.splitlines():
         if not line.strip():
             continue
         if line.startswith("   ") and paras and paras[-1][1] == "item":
-            paras[-1] = (paras[-1][0] + "\v" + line.strip(), "item")
+            head, _, desc = paras[-1][0].partition("\v")
+            paras[-1][0] = head + "\v" + ((desc + " ") if desc else "") + line.strip()
         elif line.startswith("#### "):
-            paras.append((line[5:].strip(), "heading"))
+            paras.append([line[5:].strip(), "heading"])
         elif re.match(r"^\d+\.\s", line):
-            paras.append((re.sub(r"^\d+\.\s+", "", line).strip(), "item"))
+            paras.append([re.sub(r"^\d+\.\s+", "", line).strip(), "item"])
         elif line.strip().startswith("*") and line.strip().endswith("*") and len(line.strip()) > 2:
-            paras.append((line.strip().strip("*").strip(), "italic"))
+            paras.append([line.strip().strip("*").strip(), "italic"])
+        elif line.strip().lower().startswith("theme verse"):
+            paras.append([line.strip() + "\v", "verse"])
         else:
-            paras.append((line.strip(), "text"))
-    paras.append(("", "text"))
+            paras.append([line.strip(), "text"])
+    # a blank line after the big idea and after the flow line (Called by God's layout)
+    spaced = []
+    for i, p in enumerate(paras):
+        spaced.append(p)
+        nxt = paras[i + 1][1] if i + 1 < len(paras) else None
+        if p[1] in ("text", "italic") and nxt in ("italic", "verse", "text") and not (p[1] == "text" and nxt == "text"):
+            spaced.append(["", "blank"])
+    paras = spaced + [["", "blank"]]
     text = "\n".join(p[0] for p in paras) + "\n"
     reqs: List[Dict] = []
     for s, e, _ in dels:
         reqs.append({"deleteContentRange": {"range": {"startIndex": s, "endIndex": e}}})
     reqs.append({"insertText": {"location": {"index": at}, "text": text}})
-    end = at + len(text)
+    end = at + _u16(text)
     reqs.append({"updateTextStyle": {"range": {"startIndex": at, "endIndex": end}, "textStyle": {},
-                                     "fields": "bold,italic,underline,link"}})
+                                     "fields": "bold,italic,underline,link,backgroundColor"}})
     reqs.append({"updateParagraphStyle": {"range": {"startIndex": at, "endIndex": end},
                                           "paragraphStyle": {"namedStyleType": "NORMAL_TEXT"}, "fields": "namedStyleType"}})
     reqs.append({"deleteParagraphBullets": {"range": {"startIndex": at, "endIndex": end}}})
     pos = at
     items = []
     for t, kind in paras:
-        ln = len(t) + 1
+        ln = _u16(t) + 1
         if kind == "heading":
             reqs.append({"updateParagraphStyle": {"range": {"startIndex": pos, "endIndex": pos + ln},
                                                   "paragraphStyle": {"namedStyleType": "HEADING_4"}, "fields": "namedStyleType"}})
         elif kind == "item":
             items.append((pos, pos + ln))
-            title_end = pos + (t.find("|") if "|" in t else len(t.split("\v")[0]))
+            head = t.split("\v")[0]
+            title_end = pos + _u16(head[:head.find("|")] if "|" in head else head)
             reqs.append({"updateTextStyle": {"range": {"startIndex": pos, "endIndex": title_end}, "textStyle": {"bold": True},
                                              "fields": "bold"}})
+            for k, m in enumerate(re.finditer(r"\[[^\]]+\]", head)):
+                if k == 0:
+                    continue  # the first [tag] is the preacher
+                a = pos + _u16(head[:m.start()])
+                reqs.append({"updateTextStyle": {"range": {"startIndex": a, "endIndex": a + _u16(m.group(0))},
+                                                 "textStyle": {"backgroundColor": YELLOW}, "fields": "backgroundColor"}})
+            reqs.append({"updateParagraphStyle": {"range": {"startIndex": pos, "endIndex": pos + ln},
+                                                  "paragraphStyle": {"spaceBelow": {"magnitude": 4, "unit": "PT"}},
+                                                  "fields": "spaceBelow"}})
         elif kind == "italic":
             reqs.append({"updateTextStyle": {"range": {"startIndex": pos, "endIndex": pos + ln - 1}, "textStyle": {"italic": True},
                                              "fields": "italic"}})
+        elif kind == "verse":
+            reqs.append({"updateTextStyle": {"range": {"startIndex": pos, "endIndex": pos + _u16("Theme Verse")},
+                                             "textStyle": {"underline": True}, "fields": "underline"}})
         pos += ln
     if items:
         reqs.append({"createParagraphBullets": {"range": {"startIndex": items[0][0], "endIndex": items[-1][1]},
                                                 "bulletPreset": "NUMBERED_DECIMAL_ALPHA_ROMAN"}})
     return reqs
+
+
+def _u16(t: str) -> int:
+    return len(t.encode("utf-16-le")) // 2
 
 
 def preview(doc_id: str, plan: Dict, title: str) -> Dict:
@@ -228,8 +285,12 @@ def preview(doc_id: str, plan: Dict, title: str) -> Dict:
 
 def publish(doc_id: str, plan: Dict, title: str, block: str) -> Dict:
     es = [x for x in section_entries(plan, title) if x["kind"] == "entry"]
+    missing = check_block(plan, title, block)
+    if missing:
+        raise ValueError("The block has no line for %s. Add it or make the draft again before publishing." % ", ".join(
+            _date_text(x) for x in missing))
     doc = google_api.document(doc_id)
-    at, dels, where = plan_changes(doc, es[0]["date"], es[-1]["date"])
+    at, dels, where = plan_changes(doc, es[0]["date"], es[-1]["date"], block_dates(block))
     reqs = _requests(block, at, dels)
     google_api.post("https://docs.googleapis.com/v1/documents/%s:batchUpdate" % doc_id, {"requests": reqs})
     return {"where": where, "removed": [t for _, _, t in sorted(dels)]}

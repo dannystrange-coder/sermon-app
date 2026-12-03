@@ -66,6 +66,14 @@ def _date(m, today: dt.date) -> dt.date:
     return d
 
 
+# No preacher assigned yet (Danny, Dec 3, 2026: new series go in with [?]; preachers are assigned later).
+UNASSIGNED = {"", "?", "??", "???", "tbd", "tba"}
+
+
+def unassigned(preacher: str) -> bool:
+    return (preacher or "").strip().lower() in UNASSIGNED
+
+
 def is_danny(preacher: str) -> bool:
     return preacher.strip().lower() in DANNY
 

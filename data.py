@@ -215,7 +215,7 @@ def guest_reminders(doc: Dict, review_days, posts: Optional[List[Dict]], today: 
     out = []
     for s in doc["sermons"]:
         day = plan.d(s["date"])
-        if s["danny"] or day < today:
+        if s["danny"] or day < today or preaching.unassigned(s["preacher"]):
             continue
         rv = plan.review_of(s, review_days)
         if not rv["date"]:
