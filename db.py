@@ -210,8 +210,8 @@ def _build(path: str, lines: Optional[List[str]], today: Optional[dt.date]) -> D
                 (s["date"], title, s["passage"], None if holiday(s) or title.lower().startswith("standalone") or
                  s["title"].lower().startswith("standalone") else ser, s.get("link") or "", s.get("description", ""),
                  int(s.get("draft", False)))).lastrowid
-            ids = _speaker_ids(s["preacher"], s["date"])
-            if not ids:
+            ids = [] if preaching.unassigned(s["preacher"]) else _speaker_ids(s["preacher"], s["date"])
+            if not ids and not preaching.unassigned(s["preacher"]):
                 report["problems"].append("%s %s: preacher %r not in speakers.json" % (s["date"], title, s["preacher"]))
             add_speakers(sid, ids, s["date"])
             tags = _split_tags(s["tags"])
