@@ -65,7 +65,7 @@ CREATE TABLE manuscripts (
   sermon_id INTEGER PRIMARY KEY REFERENCES sermons(id), text TEXT NOT NULL, source TEXT, fetched TEXT);
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
 """
-FTS = "CREATE VIRTUAL TABLE manuscripts_fts USING fts5(title, passage, text, content='')"
+FTS = "CREATE VIRTUAL TABLE manuscripts_fts USING fts5(title, passage, text)"  # text stored, so search can show snippets
 
 # One spelling per tag. Anything not listed keeps the doc's wording.
 TAG_NAMES = {"cnl": "Celebrate New Life", "cnl sunday": "Celebrate New Life", "cnl service": "Celebrate New Life",

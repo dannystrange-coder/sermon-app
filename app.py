@@ -63,14 +63,18 @@ import publish  # noqa: E402
 import data  # noqa: E402
 import google_api  # noqa: E402
 import youtube  # noqa: E402
+import schedule  # noqa: E402
 
 app = FastAPI(title="Sermon prep", docs_url=None, redoc_url=None, openapi_url=None)
 
 
 @app.middleware("http")
 async def _require_access(request: Request, call_next):
-    ok, _why = await run_in_threadpool(access.check, request.url.path, request.headers)
+    host = request.headers.get("host", "")
+    ok, _why = await run_in_threadpool(access.check, request.url.path, request.headers, host)
     if not ok:
+        if access.is_team(host):
+            return PlainTextResponse("Sign in with your 3crosses.church Google account.", status_code=403)
         return PlainTextResponse("Please sign in at https://sermon.dannystrange.com", status_code=403)
     return await call_next(request)
 
@@ -91,8 +95,30 @@ def healthz() -> Dict[str, str]:
 
 
 @app.get("/")
-def index() -> FileResponse:
-    return FileResponse(os.path.join(HERE, "static", "index.html"), headers={"Cache-Control": "no-store"})
+def index(request: Request) -> FileResponse:
+    page = "schedule.html" if access.is_team(request.headers.get("host", "")) else "index.html"
+    return FileResponse(os.path.join(HERE, "static", page), headers={"Cache-Control": "no-store"})
+
+
+@app.get("/schedule")
+def schedule_page() -> FileResponse:
+    """Danny's preview of the team page (the team site serves it at /)."""
+    return FileResponse(os.path.join(HERE, "static", "schedule.html"), headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/schedule")
+def api_schedule() -> JSONResponse:
+    return JSONResponse(schedule.build(), headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/schedule/search")
+def api_schedule_search(q: str = "") -> JSONResponse:
+    return JSONResponse(schedule.search(q))
+
+
+@app.get("/api/schedule/transcript/{sermon_id}")
+def api_schedule_transcript(sermon_id: int) -> JSONResponse:
+    return JSONResponse(schedule.transcript(sermon_id))
 
 
 @app.get("/api/data")

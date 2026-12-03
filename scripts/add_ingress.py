@@ -1,7 +1,7 @@
-"""Back up the cloudflared config and add sermon.dannystrange.com above the catch-all rule.
-Usage: python3 add_ingress.py CONFIG_PATH PORT"""
+"""Back up the cloudflared config and add a hostname (default sermon.dannystrange.com) above the catch-all rule.
+Usage: python3 add_ingress.py CONFIG_PATH PORT [HOSTNAME]"""
 import shutil, sys, time
-HOST = "sermon.dannystrange.com"
+HOST = sys.argv[3] if len(sys.argv) > 3 else "sermon.dannystrange.com"
 path, port = sys.argv[1], sys.argv[2]
 lines = open(path).read().splitlines(True)
 if any(HOST in l for l in lines):

@@ -7,6 +7,10 @@ application's domains is all Cloudflare needs. A separate Access application nee
 
 Allowed without a token: /healthz (local check).
 Settings (.env, optional): ACCESS_TEAM_DOMAIN, ACCESS_AUD, ACCESS_CHECK=off (emergency switch).
+
+Team site (Danny, Dec 3, 2026): requests for TEAM_HOST (default preaching.dannystrange.com) are checked against
+its own Access application (TEAM_AUD in .env; no value = the team site stays closed), must come from an email
+ending in TEAM_EMAIL_DOMAIN (default @3crosses.church), and only reach the schedule page and its API.
 Signing certificates are fetched from Cloudflare, cached in data/access_certs.json and refreshed hourly;
 if Cloudflare can't be reached the cached copy is used.
 """
@@ -76,8 +80,26 @@ def _load_certs(force: bool = False) -> Dict[str, str]:
         return dict(_certs)
 
 
-def verify(token: Optional[str]) -> Tuple[bool, str]:
-    """(ok, reason). Checks signature, audience, issuer and expiry."""
+TEAM_HOST = os.environ.get("TEAM_HOST", "preaching.dannystrange.com").lower()
+TEAM_AUD = os.environ.get("TEAM_AUD", "")
+TEAM_EMAIL_DOMAIN = os.environ.get("TEAM_EMAIL_DOMAIN", "@3crosses.church").lower()
+TEAM_PATHS = ("/", "/api/schedule", "/api/schedule/search", "/manifest-team.webmanifest", "/icon.svg",
+              "/apple-touch-icon.png", "/icon-192.png", "/icon-512.png", "/healthz")
+
+
+def team_path(path: str) -> bool:
+    return path in TEAM_PATHS or path.startswith("/api/schedule/transcript/")
+
+
+def is_team(host: str) -> bool:
+    return (host or "").split(":")[0].lower() == TEAM_HOST
+
+
+def verify(token: Optional[str], aud_want: Optional[str] = None, email_domain: str = "") -> Tuple[bool, str]:
+    """(ok, reason). Checks signature, audience, issuer and expiry (and the email's domain, for the team site)."""
+    aud_want = AUD if aud_want is None else aud_want
+    if not aud_want:
+        return False, "no Access application set"
     if not token:
         return False, "no token"
     try:
@@ -100,7 +122,7 @@ def verify(token: Optional[str]) -> Tuple[bool, str]:
     if not good:
         return False, "bad signature"
     aud = payload.get("aud")
-    if AUD not in (aud if isinstance(aud, list) else [aud]):
+    if aud_want not in (aud if isinstance(aud, list) else [aud]):
         return False, "wrong audience"
     if payload.get("iss") != ISS:
         return False, "wrong issuer"
@@ -109,13 +131,21 @@ def verify(token: Optional[str]) -> Tuple[bool, str]:
         return False, "expired"
     if float(payload.get("nbf", payload.get("iat", 0))) > now + SKEW:
         return False, "not yet valid"
+    if email_domain and not str(payload.get("email", "")).lower().endswith(email_domain):
+        return False, "email not allowed"
     return True, "ok"
 
 
-def check(path: str, headers) -> Tuple[bool, str]:
+def check(path: str, headers, host: str = "") -> Tuple[bool, str]:
+    team = is_team(host)
+    if team and not team_path(path):
+        return False, "not on the team site"
     if not enabled() or open_path(path):
         return True, "open"
-    ok, why = verify(headers.get("cf-access-jwt-assertion"))
+    if team:
+        ok, why = verify(headers.get("cf-access-jwt-assertion"), TEAM_AUD, TEAM_EMAIL_DOMAIN)
+    else:
+        ok, why = verify(headers.get("cf-access-jwt-assertion"))
     if ok:
         stats["allowed"] += 1
     else:
