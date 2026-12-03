@@ -19,6 +19,7 @@ import google_api
 import people
 import plan
 import preaching
+import upcoming
 import slack
 import youtube
 
@@ -80,7 +81,11 @@ def refresh() -> Dict:
         out: Dict = {"fetched": n.isoformat(timespec="seconds")}
         if google_api.configured() and google_api.connected():
             try:
-                lines = preaching.docs_to_lines(google_api.document(DOC_ID))
+                if upcoming.app_mode():  # the app is the master copy: the doc isn't read
+                    lines = upcoming.lines()
+                else:
+                    lines = preaching.docs_to_lines(google_api.document(DOC_ID))
+                    upcoming.capture(lines)
                 start = _rfc3339(n - dt.timedelta(days=1))
                 end = _rfc3339(n + dt.timedelta(days=HORIZON_DAYS))
                 ev = google_api.events(PREP_CAL, start, end)
@@ -109,8 +114,11 @@ def refresh() -> Dict:
                 raise
         else:
             with open(os.path.join(HERE, "tests", "doc_snapshot.md")) as f:
-                out.update(lines=f.read().split("\n"), blocks=_read_json(os.path.join(DATA, "sample_blocks.json"), []),
-                           busy=[], reviews=_read_json(os.path.join(DATA, "sample_reviews.json"), None), source="snapshot")
+                snap = f.read().split("\n")
+            if upcoming.app_mode():
+                snap = upcoming.lines()
+            out.update(lines=snap, blocks=_read_json(os.path.join(DATA, "sample_blocks.json"), []),
+                       busy=[], reviews=_read_json(os.path.join(DATA, "sample_reviews.json"), None), source="snapshot")
             status["source"] = "snapshot"
         if slack.configured():
             try:
@@ -329,4 +337,5 @@ def build() -> Dict:
             "uploads": review_uploads(dl, n.date()),
             "speakers": [{"name": p["name"], "tag": p["aliases"][0], "kind": p["kind"]} for p in people.all_people()],
             "slack": {"configured": slack.configured(), "error": status.get("slack_error")},
-            "stages": plan.STAGE_LABEL}
+            "stages": plan.STAGE_LABEL,
+            "master": upcoming.load()["mode"], "series_names": upcoming.series_names()}

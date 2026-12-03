@@ -15,6 +15,8 @@ import re
 import threading
 from typing import Dict, List, Optional
 
+import preaching
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 PATH = os.path.join(HERE, "data", "synopses.json")
 SEED = os.path.join(HERE, "seeds", "synopses.json")
@@ -110,7 +112,8 @@ def doc_extras(lines: List[str]) -> Dict:
             series[cur_series] = []
             cur_date, before_first = None, True
             continue
-        date = _iso(s) if "|" in s else None
+        sl = preaching.parse_line(raw, dt.date.today())  # any sermon line, short forms too ("March 28 - Easter [Danny]")
+        date = sl["date"] if sl else (_iso(s) if "|" in s else None)
         if date:
             cur_date, before_first = date, False
             sermons.setdefault(date, [])
@@ -143,3 +146,19 @@ def put(kind: str, key: str, ps: List[str], doc_text: Optional[List[str]] = None
         else:
             pend[k] = doc_text
         save(d)
+
+
+def move_sermon(old: str, new: str) -> None:
+    with _lock:
+        d = load()
+        if old in d["sermons"]:
+            d["sermons"][new] = d["sermons"].pop(old)
+            save(d)
+
+
+def rename_series(old: str, new: str) -> None:
+    with _lock:
+        d = load()
+        if old in d["series"]:
+            d["series"][new] = d["series"].pop(old)
+            save(d)

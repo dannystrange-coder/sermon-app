@@ -33,7 +33,7 @@ Endpoints
 """
 import datetime as dt
 import os
-from typing import Dict
+from typing import Dict, Optional
 
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -64,6 +64,7 @@ import drafts  # noqa: E402
 import publish  # noqa: E402
 import docline  # noqa: E402
 import synopses  # noqa: E402
+import upcoming  # noqa: E402
 import data  # noqa: E402
 import google_api  # noqa: E402
 import youtube  # noqa: E402
@@ -207,9 +208,9 @@ def api_dev_sunday(body: Dict = Body(...)) -> JSONResponse:
         plan = devotional.edit_sunday(name, idx, str(body.get("title", "")), str(body.get("passage", "")),
                                       [str(x) for x in body.get("labels", [])], str(body.get("preacher", "")))
         e = plan["items"][idx]
-        if devotional.published(plan, idx) and google_api.connected():
+        if devotional.published(plan, idx) and (google_api.connected() or upcoming.app_mode()):
             try:
-                r = docline.update(data.DOC_ID, e["date"], title=e["title"] or None,
+                r = push_line(e["date"], title=e["title"] or None,
                                    passage=(plan["name"] + " " + e["passage"]) if e["passage"] else None,
                                    preacher=e["preacher"] or "?", labels=e["labels"])
                 if r["changed"]:
@@ -223,16 +224,128 @@ def api_dev_sunday(body: Dict = Body(...)) -> JSONResponse:
     return _dev_edit(fn)
 
 
+def push_line(date: str, title=None, passage=None, preacher=None, labels=None) -> Dict:
+    """One Sunday's line changed in the app. Mode doc: written into the preaching doc (docline). Mode app
+    (upcoming.py): the app's copy changes, then the doc line too while the doc exists (best effort).
+    -> {"found", "changed", "doc_error"}."""
+    if upcoming.app_mode():
+        _, cur = upcoming.find(upcoming.load(), date)
+        if not cur:
+            return {"found": False, "changed": []}
+        f = {}
+        if title:
+            f["title"] = title
+        if passage:
+            f["passage"] = passage
+        if preacher is not None:
+            f["preacher"] = preacher or "?"
+        if labels is not None:
+            f["tags"] = labels
+        upcoming.edit(date, f)
+        r = {"found": True, "changed": list(f), "doc_error": None}
+        if google_api.connected():
+            try:
+                docline.update(data.DOC_ID, date, title=title, passage=passage, preacher=preacher, labels=labels)
+            except Exception as e:
+                r["doc_error"] = str(e)[:200]
+        return r
+    return docline.update(data.DOC_ID, date, title=title, passage=passage, preacher=preacher, labels=labels)
+
+
+def _app_only() -> Optional[JSONResponse]:
+    if not upcoming.app_mode():
+        return JSONResponse({"error": "Make the app the master copy first (bottom of Sermons)."}, status_code=400)
+    return None
+
+
+@app.post("/api/sermon/edit")
+def api_sermon_edit(body: Dict = Body(...)) -> JSONResponse:
+    """Mode app: change any part of an upcoming Sunday: new_date, title, passage, preacher, tags, link, draft, series."""
+    bad = _app_only()
+    if bad:
+        return bad
+    date = str(body.get("date", ""))
+    try:
+        before = dict(upcoming.find(upcoming.load(), date)[1] or {})
+        s = upcoming.edit(date, body)
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+    if google_api.connected() and s["date"] == date:  # same date: keep the doc line in step while it exists
+        try:
+            docline.update(data.DOC_ID, date, title=s["title"] if s["title"] != before.get("title") else None,
+                           passage=s["passage"] if s["passage"] != before.get("passage") else None,
+                           preacher=s["preacher"] if s["preacher"] != before.get("preacher") else None,
+                           labels=s["tags"] if s["tags"] != before.get("tags") else None)
+        except Exception:
+            pass
+    if "preacher" in body:
+        devotional.set_preacher_by_date(s["date"], str(body["preacher"] or "?"))
+    data.refresh()
+    return api_data()
+
+
+@app.post("/api/sermon/add")
+def api_sermon_add(body: Dict = Body(...)) -> JSONResponse:
+    bad = _app_only()
+    if bad:
+        return bad
+    try:
+        upcoming.add(body)
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+    data.refresh()
+    return api_data()
+
+
+@app.post("/api/sermon/delete")
+def api_sermon_delete(body: Dict = Body(...)) -> JSONResponse:
+    bad = _app_only()
+    if bad:
+        return bad
+    try:
+        upcoming.delete(str(body.get("date", "")))
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+    data.refresh()
+    return api_data()
+
+
+@app.post("/api/series/rename")
+def api_series_rename(body: Dict = Body(...)) -> JSONResponse:
+    bad = _app_only()
+    if bad:
+        return bad
+    try:
+        upcoming.rename_series(str(body.get("old", "")), str(body.get("new", "")))
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+    data.refresh()
+    return api_data()
+
+
+@app.post("/api/master")
+def api_master(body: Dict = Body(...)) -> JSONResponse:
+    """Danny's switch: mode "app" makes the app's copy the master (the doc stops being read); "doc" goes back."""
+    try:
+        if body.get("mode") == "app":
+            data.refresh()  # take the doc's latest first
+        upcoming.switch(str(body.get("mode", "")))
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+    data.refresh()
+    return api_data()
+
+
 @app.post("/api/sunday")
 def api_sunday(body: Dict = Body(...)) -> JSONResponse:
     """Change who preaches a Sunday (and optionally title, passage, labels) in the preaching doc."""
     date = str(body.get("date", ""))
-    if not google_api.connected():
+    if not google_api.connected() and not upcoming.app_mode():
         return JSONResponse({"error": "Not signed in to Google"}, status_code=400)
     try:
         dt.date.fromisoformat(date)
-        r = docline.update(data.DOC_ID, date, title=body.get("title"), passage=body.get("passage"),
-                           preacher=body.get("preacher"), labels=body.get("labels"))
+        r = push_line(date, title=body.get("title"), passage=body.get("passage"),
+                      preacher=body.get("preacher"), labels=body.get("labels"))
     except Exception as e:
         return JSONResponse({"error": "The preaching doc wasn't changed: %s" % str(e)[:300]}, status_code=500)
     if not r["found"]:
@@ -331,6 +444,24 @@ def api_dev_draft(body: Dict = Body(...)) -> JSONResponse:
 @app.post("/api/devotional/publish")
 def api_dev_publish(body: Dict = Body(...)) -> JSONResponse:
     name, title, block = str(body["name"]), str(body["title"]), str(body.get("block", ""))
+    if upcoming.app_mode():  # the app's copy is the master: the block goes in there; the doc too, best effort
+        try:
+            missing = publish.check_block(devotional.get_plan(name), title, block)
+            if missing:
+                raise ValueError("The block has no line for %s. Add it or make the draft again before publishing." %
+                                 ", ".join(publish._date_text(x) for x in missing))
+            upcoming.insert_block(block)
+            res = {"where": "app", "removed": []}
+            if google_api.connected():
+                try:
+                    res = publish.publish(data.DOC_ID, devotional.get_plan(name), title, block)
+                except Exception:
+                    pass
+            devotional.set_section(name, title, "published", {"block": block, "where": res["where"], "removes": res["removed"]})
+            data.refresh()
+        except ValueError as e:
+            return JSONResponse({"error": str(e)}, status_code=400)
+        return _dev()
     if not google_api.connected():
         return JSONResponse({"error": "Not signed in to Google"}, status_code=400)
     try:

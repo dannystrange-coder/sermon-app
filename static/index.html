@@ -387,7 +387,72 @@ function whoPill(s, past) {
 // Synopses (Danny, Dec 3, 2026): series intro and each Sunday's description, kept by the app and written into
 // the preaching doc. Paragraphs are separated by a blank line in the editor.
 function synBtn(card, s) {
-  return card.replace(/<\/div>$/, '<button class="lnk syn-btn" onclick="editSynopsis(\'sermon\', \'' + s.date + '\')">Description</button></div>');
+  const edit = D.master === "app" && days(s.date) >= 0 ? '<button class="lnk syn-btn" onclick="editSermon(\'' + s.date + '\')">Edit</button>' : '';
+  return card.replace(/<\/div>$/, '<div class="row" style="gap:16px">' + edit + '<button class="lnk syn-btn" onclick="editSynopsis(\'sermon\', \'' + s.date + '\')">Description</button></div></div>');
+}
+// The app as the master copy (Danny, Dec 3, 2026: step 3 of retiring the preaching doc). Mode app: Edit on each
+// upcoming Sunday (date, title, passage, series, labels, manuscript link, draft), Add a Sunday, rename a series.
+function closeSheet(el) { const b = el.closest(".sheet-bg"); if (b) b.remove(); }
+function sheet(title, sub, body) {
+  document.body.insertAdjacentHTML("beforeend", '<div class="sheet-bg" onclick="if(event.target===this)this.remove()"><div class="sheet"><div class="row" style="align-items:center"><b class="grow">' + esc(title) + '</b><button class="lnk" onclick="closeSheet(this)">Close</button></div>' +
+    (sub ? '<div class="small mute" style="margin:2px 0 10px">' + esc(sub) + '</div>' : '') + body + '</div></div>');
+}
+function fld(label, input) { return '<label class="small mute" style="display:block;margin:10px 0 4px">' + label + '</label>' + input; }
+function nextSunday() {
+  const last = D.sundays.length ? D.sundays[D.sundays.length - 1].date : new Date().toISOString().slice(0, 10);
+  const x = new Date(last + "T12:00:00"); x.setDate(x.getDate() + 7 - x.getDay());  // the Sunday after the last one
+  return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0");
+}
+function editSermon(date) {
+  const s = date ? D.sundays.find(x => x.date === date) : null;
+  const names = D.series_names || [];
+  const cur = s ? s.series : (names[names.length - 1] || "");
+  const opts = names.map(n => '<option' + (n === cur ? ' selected' : '') + '>' + esc(n) + '</option>').join("") + '<option value="__new">New series…</option>';
+  let b = fld("Date", '<input id="eDate" type="date" class="inp" style="margin:0" value="' + (s ? s.date : nextSunday()) + '">');
+  b += fld("Title", '<input id="eTitle" class="inp" style="margin:0" value="' + esc(s ? s.title : "") + '">');
+  b += fld("Passage", '<input id="ePassage" class="inp" style="margin:0" value="' + esc(s ? s.passage : "") + '">');
+  b += fld("Series", '<select id="eSeries" class="inp" style="margin:0" onchange="$(\'#eNew\').style.display=this.value===\'__new\'?\'block\':\'none\'">' + opts + '</select><input id="eNew" class="inp" style="margin:6px 0 0;display:none" placeholder="New series name">');
+  b += fld("Labels (comma between)", '<input id="eTags" class="inp" style="margin:0" value="' + esc(s ? (s.tags || []).filter(t => t.toUpperCase() !== "DRAFT").join(", ") : "") + '">');
+  b += fld("Manuscript doc link", '<input id="eLink" class="inp" style="margin:0" value="' + esc(s && s.link ? s.link : "") + '">');
+  b += '<label class="row" style="gap:8px;margin-top:12px;align-items:center"><input id="eDraft" type="checkbox"' + (s && s.draft ? ' checked' : '') + '> <span>Draft (a link without Draft = final)</span></label>';
+  b += '<div class="row" style="margin-top:14px;gap:8px;align-items:center"><span id="eMsg" class="small mute grow"></span>' +
+    (s ? '<button class="lnk" style="color:#b3261e" onclick="removeSermon(\'' + s.date + '\')">Remove Sunday</button>' : '') +
+    '<button class="btn" onclick="saveSermon(' + (s ? '\'' + s.date + '\'' : 'null') + ')">Save</button></div>';
+  sheet(s ? "Edit Sunday" : "Add a Sunday", s ? short(s.date) + " · " + s.title : "", b);
+}
+async function saveSermon(date) {
+  let series = $("#eSeries").value;
+  if (series === "__new") series = $("#eNew").value.trim();
+  const body = {title: $("#eTitle").value, passage: $("#ePassage").value, series,
+    tags: $("#eTags").value.split(",").map(x => x.trim()).filter(Boolean), link: $("#eLink").value.trim(), draft: $("#eDraft").checked};
+  if (date) { body.date = date; body.new_date = $("#eDate").value; } else body.date = $("#eDate").value;
+  try { D = await api(date ? "/api/sermon/edit" : "/api/sermon/add", body); document.querySelectorAll(".sheet-bg").forEach(x => x.remove()); render(); }
+  catch (e) { $("#eMsg").textContent = e.message.replace(/^\d+ /, "").replace(/^{"error":"|"}$/g, ""); }
+}
+async function removeSermon(date) {
+  if (!confirm("Remove the Sunday on " + short(date) + " from the schedule?")) return;
+  try { D = await api("/api/sermon/delete", {date}); document.querySelectorAll(".sheet-bg").forEach(x => x.remove()); render(); }
+  catch (e) { $("#eMsg").textContent = e.message; }
+}
+function renameSeries(name) {
+  sheet("Rename series", name, '<input id="rnName" class="inp" style="margin:0" value="' + esc(name) + '"><div class="row" style="margin-top:12px;gap:8px;align-items:center"><span id="rnMsg" class="small mute grow"></span><button class="btn" id="rnSave">Save</button></div>');
+  $("#rnSave").onclick = async () => {
+    try { D = await api("/api/series/rename", {old: name, new: $("#rnName").value}); document.querySelectorAll(".sheet-bg").forEach(x => x.remove()); render(); }
+    catch (e) { $("#rnMsg").textContent = e.message; }
+  };
+}
+function masterRow() {
+  if (D.master === "app") return '<button class="btn" style="width:100%;margin-top:12px" onclick="editSermon(null)">Add a Sunday</button>' +
+    '<p class="tiny mute">The app is the master copy · <button class="lnk tiny" style="padding:0" onclick="switchMaster(\'doc\')">Go back to the doc</button></p>';
+  return '<p class="tiny mute">From the Upcoming Preaching Series doc · read ' + esc(D.fetched || "") + '</p>' +
+    '<button class="lnk" style="padding:0" onclick="switchMaster(\'app\')">Make the app the master copy</button>';
+}
+function switchMaster(mode) {
+  const text = mode === "app"
+    ? "The app takes the doc as it is right now and stops reading it. Edits anyone makes in the doc after this won't show up in the app. Your changes in the app to preachers, titles, passages, labels, intros and descriptions still go into the doc while it's there. Adding, moving or removing Sundays happens only in the app."
+    : "The app goes back to reading the preaching doc. Anything you changed only in the app (Sundays added, moved or removed, links, Draft) is replaced by what the doc says.";
+  sheet(mode === "app" ? "Make the app the master copy?" : "Go back to the doc?", "", '<p style="margin:6px 0 14px;line-height:1.5">' + text + '</p><div class="row" style="gap:8px;justify-content:flex-end"><button class="lnk" onclick="closeSheet(this)">Cancel</button><button class="btn" id="msGo">' + (mode === "app" ? "Make the app the master" : "Go back to the doc") + '</button></div>');
+  $("#msGo").onclick = async () => { try { D = await api("/api/master", {mode}); document.querySelectorAll(".sheet-bg").forEach(x => x.remove()); render(); } catch (e) { alert(e.message); } };
 }
 async function editSynopsis(kind, key) {
   let r;
@@ -451,7 +516,8 @@ function pSermons() {
       let pill = "";
       if (r) pill = r.ok ? '<span class="pill ok">Drafts ' + span(r.blocks) + '</span>' : '<span class="pill bad">Drafts not covered</span>';
       h += '<div class="row series-row"><div class="series grow">' + esc(ser) + '</div>' + pill + '</div>' +
-        '<button class="lnk syn-btn" onclick="editSynopsis(\'series\', ' + esc(JSON.stringify(ser)) + ')">Series intro</button>';
+        '<div class="row" style="gap:16px;margin:-6px 0 8px"><button class="lnk syn-btn" style="margin:0" onclick="editSynopsis(\'series\', ' + esc(JSON.stringify(ser)) + ')">Series intro</button>' +
+        (D.master === "app" ? '<button class="lnk syn-btn" style="margin:0" onclick="renameSeries(' + esc(JSON.stringify(ser)) + ')">Rename</button>' : '') + '</div>';
       if (r && !r.ok) h += '<div class="card isred">' + '<b>' + esc(r.label) + '</b><div class="small mute">Due ' + fmt(r.due) + '</div>' + addButtons(r) + '</div>';
     }
     h += synBtn(s.danny && days(s.date) >= 0 ? myCard(s, seriesStatus(s.series)) : guestCard(s), s);
@@ -462,7 +528,7 @@ function pSermons() {
     h += '<div class="row series-row"><div class="series grow">Next series</div>' + (r.ok ? '<span class="pill ok">Prep ' + span(r.blocks) + '</span>' : '<span class="pill bad">No prep blocks</span>') + '</div>';
     h += '<div class="card' + (r.ok ? '' : ' isred') + '"><b>Starts ' + fmt(nx.start) + '</b><div class="small mute">Prep week by ' + fmt(r.due) + '</div>' + addButtons(r) + '</div>';
   }
-  return h + '<p class="tiny mute">From the Upcoming Preaching Series doc · read ' + esc(D.fetched || "") + '</p>';
+  return h + masterRow();
 }
 
 let DV = null, dvOpen = null, dvBusy = false;
