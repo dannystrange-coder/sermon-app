@@ -28,6 +28,7 @@ def load() -> Dict:
                 d = json.load(f)
             d.setdefault("series", {})
             d.setdefault("sermons", {})
+            d.setdefault("pending", {})
             return d
     return {"series": {}, "sermons": {}}
 
@@ -45,14 +46,18 @@ def capture(extras: Dict) -> Dict:
     with _lock:
         d = load()
         changed = not os.path.exists(PATH)
-        for name, paras in (extras.get("series") or {}).items():
-            if paras and d["series"].get(name) != paras:
-                d["series"][name] = paras
-                changed = True
-        for date, paras in (extras.get("sermons") or {}).items():
-            if paras and d["sermons"].get(date) != paras:
-                d["sermons"][date] = paras
-                changed = True
+        pend = d.setdefault("pending", {})
+        for kind, src in (("series", extras.get("series") or {}), ("sermons", extras.get("sermons") or {})):
+            for key, paras in src.items():
+                k = ("series:" if kind == "series" else "sermon:") + key
+                if k in pend:
+                    if pend[k] == paras:
+                        continue  # the doc hasn't caught up with Danny's edit yet
+                    pend.pop(k)
+                    changed = True
+                if paras and d[kind].get(key) != paras:
+                    d[kind][key] = paras
+                    changed = True
         if changed:
             save(d)
         return d
@@ -118,3 +123,23 @@ def doc_extras(lines: List[str]) -> Dict:
         elif cur_date:
             sermons[cur_date].append(txt)
     return {"series": series, "sermons": sermons}
+
+
+def get(kind: str, key: str) -> List[str]:
+    d = load()
+    return list((d["series"] if kind == "series" else d["sermons"]).get(key) or [])
+
+
+def put(kind: str, key: str, ps: List[str], doc_text: Optional[List[str]] = None) -> None:
+    """Danny's edit in the app. doc_text = what the doc still says when writing it there failed: capture()
+    leaves this entry alone until the doc's text changes (then the doc wins again)."""
+    with _lock:
+        d = load()
+        (d["series"] if kind == "series" else d["sermons"])[key] = [p.strip() for p in ps if p.strip()]
+        pend = d.setdefault("pending", {})
+        k = kind + ":" + key
+        if doc_text is None:
+            pend.pop(k, None)
+        else:
+            pend[k] = doc_text
+        save(d)

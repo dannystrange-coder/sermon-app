@@ -168,3 +168,116 @@ def _changed(p: Dict, kind: str, title, passage, preacher, labels) -> bool:
     if kind == "passage":
         return cur["passage"] is not None and passage is not None and bool(passage.strip()) and passage.strip() != cur["passage"]
     return cur["title"] is not None and title is not None and bool(title.strip()) and title.strip() != cur["title"]
+
+
+# --- Descriptions and series intros (Danny, Dec 3, 2026: edit synopses in the app, pushed to the doc) ---
+
+def _blocks(doc: Dict) -> List[Dict]:
+    """Body paragraphs with text, start/end index and named style, down to PAST SERIES."""
+    out = []
+    for el in doc.get("body", {}).get("content", []):
+        p = el.get("paragraph")
+        if not p:
+            continue
+        text = "".join((e.get("textRun") or {}).get("content", "") for e in p.get("elements", []))
+        if "PAST SERIES" in text.upper():
+            break
+        out.append({"start": el["startIndex"], "end": el["endIndex"], "text": text,
+                    "style": (p.get("paragraphStyle") or {}).get("namedStyleType", ""),
+                    "dated": bool(preaching.DATE_RE.search(re.split(r"[\v\n]", text)[0])) and "|" in text.split("\v")[0]})
+    return out
+
+
+def _plain(reqs: List[Dict], s: int, text: str) -> None:
+    reqs.append({"insertText": {"location": {"index": s}, "text": text}})
+    reqs.append({"updateTextStyle": {"range": {"startIndex": s, "endIndex": s + _u16(text)},
+                                     "textStyle": {}, "fields": "bold,italic,underline,backgroundColor,link"}})
+
+
+def description_requests(doc: Dict, date: str, paras: List[str]) -> Optional[List[Dict]]:
+    """Replace the text under a Sunday's line (after its first line, through any following paragraphs up to the
+    next Sunday or heading) with paras, as soft line breaks in the Sunday's own paragraph. None = no line."""
+    p = find(doc, date)
+    if not p:
+        return None
+    bl = _blocks(doc)
+    i = next(k for k, b in enumerate(bl) if b["start"] == p["start"])
+    j = i
+    while j + 1 < len(bl) and not bl[j + 1]["dated"] and not bl[j + 1]["style"].startswith("HEADING"):
+        j += 1
+    while j > i and not bl[j]["text"].strip():
+        j -= 1
+    first = p["first"]
+    rest = p["text"][len(first):]
+    sep = re.match(r"\v*", rest).group(0) or "\v"
+    a = p["start"] + _u16(first)
+    b = bl[j]["end"] - 1
+    reqs: List[Dict] = []
+    if b > a:
+        reqs.append({"deleteContentRange": {"range": {"startIndex": a, "endIndex": b}}})
+    text = sep.join(x.strip() for x in paras if x.strip())
+    if text:
+        _plain(reqs, a, sep + text)
+    return reqs
+
+
+def intro_requests(doc: Dict, series: str, paras: List[str]) -> Optional[List[Dict]]:
+    """Replace the paragraphs between a series heading and its first Sunday. Theme Verse is underlined and a
+    flow line (with →) italic, like publish.py writes them. None = heading not found."""
+    import synopses
+    bl = _blocks(doc)
+    want = synopses.clean(series).lower()
+    i = next((k for k, b in enumerate(bl) if b["style"].startswith("HEADING") and
+              synopses.clean(b["text"]).lower() == want), None)
+    if i is None:
+        return None
+    j = i + 1
+    while j < len(bl) and not bl[j]["dated"] and not bl[j]["style"].startswith("HEADING"):
+        j += 1
+    region = bl[i + 1:j]
+    while len(region) > 1 and not region[-1]["text"].strip():
+        region = region[:-1]
+    paras = [x.strip() for x in paras if x.strip()]
+    reqs: List[Dict] = []
+    if region:
+        joiner = "\n\n" if any(not x["text"].strip() for x in region) else "\n"
+        base, end = region[0]["start"], region[-1]["end"] - 1
+        if end > base:
+            reqs.append({"deleteContentRange": {"range": {"startIndex": base, "endIndex": end}}})
+        if not paras:
+            return reqs
+        _plain(reqs, base, joiner.join(paras))
+    else:
+        if not paras:
+            return []
+        joiner = "\n"
+        base = bl[i]["end"]  # where the first Sunday's paragraph starts: new paragraphs go in front of it
+        text = joiner.join(paras) + "\n"
+        rng = {"startIndex": base, "endIndex": base + _u16(text)}
+        reqs.append({"insertText": {"location": {"index": base}, "text": text}})
+        reqs.append({"updateParagraphStyle": {"range": rng, "paragraphStyle": {"namedStyleType": "NORMAL_TEXT"},
+                                              "fields": "namedStyleType"}})
+        reqs.append({"deleteParagraphBullets": {"range": rng}})
+        reqs.append({"updateTextStyle": {"range": rng, "textStyle": {}, "fields": "bold,italic,underline,backgroundColor,link"}})
+    pos = base  # light formatting: Theme Verse underlined, a flow line (with →) italic
+    for para in paras:
+        if para.lower().startswith("theme verse"):
+            reqs.append({"updateTextStyle": {"range": {"startIndex": pos, "endIndex": pos + _u16("Theme Verse")},
+                                             "textStyle": {"underline": True}, "fields": "underline"}})
+        elif "→" in para:
+            reqs.append({"updateTextStyle": {"range": {"startIndex": pos, "endIndex": pos + _u16(para)},
+                                             "textStyle": {"italic": True}, "fields": "italic"}})
+        pos += _u16(para) + _u16(joiner)
+    return reqs
+
+
+def write_synopsis(doc_id: str, kind: str, key: str, paras: List[str]) -> bool:
+    """kind 'sermon' (key = date) or 'series' (key = series name). -> False when the doc has no place for it."""
+    doc = google_api.document(doc_id)
+    reqs = description_requests(doc, key, paras) if kind == "sermon" else intro_requests(doc, key, paras)
+    if reqs is None:
+        return False
+    if reqs:
+        google_api.post("https://docs.googleapis.com/v1/documents/%s:batchUpdate" % doc_id,
+                        {"requests": reqs, "writeControl": {"requiredRevisionId": doc["revisionId"]}})
+    return True

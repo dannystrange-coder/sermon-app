@@ -63,6 +63,7 @@ import devotional  # noqa: E402
 import drafts  # noqa: E402
 import publish  # noqa: E402
 import docline  # noqa: E402
+import synopses  # noqa: E402
 import data  # noqa: E402
 import google_api  # noqa: E402
 import youtube  # noqa: E402
@@ -240,6 +241,40 @@ def api_sunday(body: Dict = Body(...)) -> JSONResponse:
         devotional.set_preacher_by_date(date, str(body["preacher"]))
     data.refresh()
     return api_data()
+
+
+@app.get("/api/synopsis")
+def api_synopsis_get(kind: str, key: str) -> JSONResponse:
+    return JSONResponse({"kind": kind, "key": key, "paras": synopses.get(kind, key)})
+
+
+@app.post("/api/synopsis")
+def api_synopsis(body: Dict = Body(...)) -> JSONResponse:
+    """Edit a series intro (kind "series", key = name) or a sermon description (kind "sermon", key = date).
+    Saved in the app; for upcoming ones also written into the preaching doc."""
+    kind, key = str(body.get("kind", "")), str(body.get("key", ""))
+    if kind not in ("series", "sermon") or not key:
+        return JSONResponse({"error": "kind and key needed"}, status_code=400)
+    paras = [str(x) for x in body.get("paras") or []]
+    old = synopses.get(kind, key)
+    msg = "Saved."
+    try:
+        upcoming = kind == "series" or key >= dt.date.today().isoformat()
+        if upcoming and not google_api.connected():
+            synopses.put(kind, key, paras, doc_text=old)
+            msg = "Saved here. Not signed in to Google, so the preaching doc wasn't updated."
+        else:
+            if upcoming:
+                if docline.write_synopsis(data.DOC_ID, kind, key, paras):
+                    msg = "Saved and updated the preaching doc."
+                else:
+                    msg = "Saved. The preaching doc has no place for it, so it wasn't changed."
+            synopses.put(kind, key, paras)
+    except Exception as e:
+        synopses.put(kind, key, paras, doc_text=old)
+        msg = "Saved here, but the preaching doc wasn't updated: %s" % str(e)[:200]
+    data.refresh()
+    return JSONResponse({"message": msg, "paras": synopses.get(kind, key)})
 
 
 @app.post("/api/devotional/split")

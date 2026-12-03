@@ -187,6 +187,8 @@ nav a.on{color:var(--accent)}
 @media print{.top,nav,.noprint{display:none!important}body{background:#fff;padding:0;color-scheme:light}main{max-width:none;padding:0}
  .bf{border:0;padding:0;font-size:12pt;line-height:1.5}.bf details{background:none;padding:0}.bf summary:after{content:""}.bf .sec{break-inside:avoid-page}.bf .words,.bf .deb{background:none;border:1px solid #ddd}
  .one{border:0;padding:0;font-size:12.5px}.one .who{grid-template-columns:repeat(3,1fr)}.one .thm{grid-template-columns:1fr 1fr}.card{border:0;padding:0}}
+.syn-btn{font-size:13px;margin-top:6px;padding:0}
+.series-row + .syn-btn{display:block;margin:-6px 0 8px}
 </style>
 </head>
 <body>
@@ -382,6 +384,33 @@ function whoPill(s, past) {
   if (past) return '<span class="pill">' + esc(who) + '</span>';
   return '<button class="pill who-btn" onclick="pickPreacher(\'' + s.date + '\')">' + esc(who) + ' ▾</button>';
 }
+// Synopses (Danny, Dec 3, 2026): series intro and each Sunday's description, kept by the app and written into
+// the preaching doc. Paragraphs are separated by a blank line in the editor.
+function synBtn(card, s) {
+  return card.replace(/<\/div>$/, '<button class="lnk syn-btn" onclick="editSynopsis(\'sermon\', \'' + s.date + '\')">Description</button></div>');
+}
+async function editSynopsis(kind, key) {
+  let r;
+  try { r = await (await fetch("/api/synopsis?kind=" + kind + "&key=" + encodeURIComponent(key))).json(); } catch (e) { alert("Couldn't load it."); return; }
+  const s = kind === "sermon" ? D.sundays.find(x => x.date === key) : null;
+  const head = kind === "series" ? "Series intro" : "Description";
+  const sub = kind === "series" ? key : short(key) + (s ? " · " + s.title : "");
+  let h = '<div class="sheet-bg" onclick="if(event.target===this)this.remove()"><div class="sheet"><div class="row" style="align-items:center"><b class="grow">' + head + '</b><button class="lnk" onclick="this.closest(\'.sheet-bg\').remove()">Close</button></div>';
+  h += '<div class="small mute" style="margin:2px 0 10px">' + esc(sub) + '</div>';
+  h += '<textarea id="synText" class="inp" style="width:100%;min-height:45vh;font-size:16px;line-height:1.45">' + esc((r.paras || []).join("\n\n")) + '</textarea>';
+  h += '<div class="row" style="margin-top:10px;gap:8px;align-items:center"><span id="synMsg" class="small mute grow"></span><button class="btn" id="synSave">Save</button></div></div></div>';
+  document.body.insertAdjacentHTML("beforeend", h);
+  $("#synSave").onclick = async () => {
+    const paras = $("#synText").value.split(/\n\s*\n/).map(x => x.replace(/\s*\n\s*/g, " ").trim()).filter(Boolean);
+    $("#synSave").disabled = true; $("#synMsg").textContent = "Saving…";
+    try {
+      const res = await (await fetch("/api/synopsis", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({kind, key, paras})})).json();
+      $("#synMsg").textContent = res.message || res.error || "Saved.";
+    } catch (e) { $("#synMsg").textContent = "Didn't save. Try again."; }
+    $("#synSave").disabled = false;
+  };
+}
+
 function pickPreacher(date) {
   const s = D.sundays.find(x => x.date === date);
   const cur = s ? (s.danny ? "Danny" : s.preacher) : "";
@@ -413,7 +442,7 @@ function pSermons() {
   D.sundays.forEach(s => {
     const kind = /celebrate new life/i.test(s.title) ? "cnl" : /easter|christmas/i.test(s.title) ? "holiday" : "";
     if (kind) {
-      h += (s.danny && days(s.date) >= 0 ? myCard(s, seriesStatus(s.series)) : guestCard(s)).replace('class="card', 'class="card ' + kind);
+      h += synBtn((s.danny && days(s.date) >= 0 ? myCard(s, seriesStatus(s.series)) : guestCard(s)).replace('class="card', 'class="card ' + kind), s);
       return;
     }
     if (s.series !== ser) {
@@ -421,10 +450,11 @@ function pSermons() {
       const sv = seriesStatus(ser), r = sv && sv.rough;
       let pill = "";
       if (r) pill = r.ok ? '<span class="pill ok">Drafts ' + span(r.blocks) + '</span>' : '<span class="pill bad">Drafts not covered</span>';
-      h += '<div class="row series-row"><div class="series grow">' + esc(ser) + '</div>' + pill + '</div>';
+      h += '<div class="row series-row"><div class="series grow">' + esc(ser) + '</div>' + pill + '</div>' +
+        '<button class="lnk syn-btn" onclick="editSynopsis(\'series\', ' + esc(JSON.stringify(ser)) + ')">Series intro</button>';
       if (r && !r.ok) h += '<div class="card isred">' + '<b>' + esc(r.label) + '</b><div class="small mute">Due ' + fmt(r.due) + '</div>' + addButtons(r) + '</div>';
     }
-    h += s.danny && days(s.date) >= 0 ? myCard(s, seriesStatus(s.series)) : guestCard(s);
+    h += synBtn(s.danny && days(s.date) >= 0 ? myCard(s, seriesStatus(s.series)) : guestCard(s), s);
   });
   const nx = (D.series || []).find(x => x.next);
   if (nx) {
