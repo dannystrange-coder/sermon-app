@@ -5,7 +5,7 @@ The list lives in speakers.json; add people and spellings there as new names sho
 """
 import json
 import os
-from typing import Dict, Optional
+from typing import Dict, List, Optional
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 SPEAKERS = json.load(open(os.path.join(_HERE, "speakers.json")))
@@ -40,3 +40,9 @@ def matches(tag: str, email: str, real_name: str) -> bool:
         return True
     fn = first_name(tag).lower()
     return bool(fn) and (real_name or "").lower().split()[:1] == [fn]
+
+
+def all_people() -> List[Dict]:
+    """Everyone in speakers.json, staff first (the preacher picker on Sermons)."""
+    ps = SPEAKERS["speakers"]
+    return [p for p in ps if p.get("kind") == "staff"] + [p for p in ps if p.get("kind") != "staff"]

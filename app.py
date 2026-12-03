@@ -6,6 +6,7 @@ Endpoints
   POST /api/refresh     re-read the preaching doc and calendars now
   POST /api/add_block   {"date": "YYYY-MM-DD"}: add a 6-hour Sermon Prep block that day, then re-read
   POST /api/review_post {"date": "YYYY-MM-DD", "sent": true|false}: mark my draft as posted to #sermon-review
+  POST /api/sunday      {"date", "preacher"?, "title"?, "passage"?, "labels"?}: change that Sunday's line in the preaching doc
   GET  /api/devotional  books with passage outlines, notes and the series-planning conversation
   POST /api/devotional/plan    {"name", "text"}   set or replace a book's dated plan (keeps notes)
   POST /api/devotional/note    {"name", "idx", "text"}
@@ -30,6 +31,7 @@ Endpoints
   GET  /auth/callback   Google returns here
   GET  /healthz         simple check
 """
+import datetime as dt
 import os
 from typing import Dict
 
@@ -60,6 +62,7 @@ import claude_api  # noqa: E402
 import devotional  # noqa: E402
 import drafts  # noqa: E402
 import publish  # noqa: E402
+import docline  # noqa: E402
 import data  # noqa: E402
 import google_api  # noqa: E402
 import youtube  # noqa: E402
@@ -195,9 +198,48 @@ def _dev_edit(fn) -> JSONResponse:
 
 @app.post("/api/devotional/sunday")
 def api_dev_sunday(body: Dict = Body(...)) -> JSONResponse:
-    return _dev_edit(lambda: devotional.edit_sunday(
-        str(body["name"]), int(body["idx"]), str(body.get("title", "")), str(body.get("passage", "")),
-        [str(x) for x in body.get("labels", [])], str(body.get("preacher", ""))))
+    """Edit one Sunday. If its series is already in the preaching doc, the doc line changes too (Danny, Dec 3, 2026:
+    the app is primary and pushes to the doc)."""
+    name, idx = str(body["name"]), int(body["idx"])
+
+    def fn():
+        plan = devotional.edit_sunday(name, idx, str(body.get("title", "")), str(body.get("passage", "")),
+                                      [str(x) for x in body.get("labels", [])], str(body.get("preacher", "")))
+        e = plan["items"][idx]
+        if devotional.published(plan, idx) and google_api.connected():
+            try:
+                r = docline.update(data.DOC_ID, e["date"], title=e["title"] or None,
+                                   passage=(plan["name"] + " " + e["passage"]) if e["passage"] else None,
+                                   preacher=e["preacher"] or "?", labels=e["labels"])
+                if r["changed"]:
+                    data.refresh()
+                    plan["message"] = "Updated the preaching doc (%s)." % ", ".join(r["changed"])
+                elif not r["found"]:
+                    plan["message"] = "Saved. The preaching doc has no line for this Sunday, so it wasn't changed."
+            except Exception as ex:
+                plan["message"] = "Saved here, but the preaching doc wasn't updated: %s" % str(ex)[:200]
+        return plan
+    return _dev_edit(fn)
+
+
+@app.post("/api/sunday")
+def api_sunday(body: Dict = Body(...)) -> JSONResponse:
+    """Change who preaches a Sunday (and optionally title, passage, labels) in the preaching doc."""
+    date = str(body.get("date", ""))
+    if not google_api.connected():
+        return JSONResponse({"error": "Not signed in to Google"}, status_code=400)
+    try:
+        dt.date.fromisoformat(date)
+        r = docline.update(data.DOC_ID, date, title=body.get("title"), passage=body.get("passage"),
+                           preacher=body.get("preacher"), labels=body.get("labels"))
+    except Exception as e:
+        return JSONResponse({"error": "The preaching doc wasn't changed: %s" % str(e)[:300]}, status_code=500)
+    if not r["found"]:
+        return JSONResponse({"error": "The preaching doc has no line for that Sunday."}, status_code=400)
+    if body.get("preacher") is not None:
+        devotional.set_preacher_by_date(date, str(body["preacher"]))
+    data.refresh()
+    return api_data()
 
 
 @app.post("/api/devotional/split")

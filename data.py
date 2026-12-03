@@ -327,5 +327,6 @@ def build() -> Dict:
             "blocks": sched["blocks"], "alerts": plan.alerts(dl, sched, n),
             "week": plan.week_view(sched, dl, guests, n), "guests": guests,
             "uploads": review_uploads(dl, n.date()),
+            "speakers": [{"name": p["name"], "tag": p["aliases"][0], "kind": p["kind"]} for p in people.all_people()],
             "slack": {"configured": slack.configured(), "error": status.get("slack_error")},
             "stages": plan.STAGE_LABEL}

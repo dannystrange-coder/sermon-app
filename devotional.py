@@ -590,3 +590,33 @@ def set_section(name: str, title: str, status: str, extra: Optional[Dict] = None
 
 def get_plan(name: str) -> Dict:
     return next(p for p in _load()["plans"] if p["name"] == name)
+
+
+def set_preacher_by_date(date: str, preacher: str) -> None:
+    """The Sermons tab changed who preaches a Sunday: keep any plan entry for that date in step ('?' = blank)."""
+    who = "" if preaching_unassigned(preacher) else preacher.strip()
+    with _lock:
+        d = _load()
+        hit = False
+        for plan in d["plans"]:
+            for e in plan["items"]:
+                if e["kind"] == "entry" and e["date"] == date and e.get("preacher", "") != who:
+                    e["preacher"] = who
+                    hit = True
+        if hit:
+            _save(d)
+
+
+def preaching_unassigned(p: str) -> bool:
+    import preaching
+    return preaching.unassigned(p)
+
+
+def published(plan: Dict, idx: int) -> bool:
+    """Is this Sunday's section (or the Sunday itself, if standalone) already in the preaching doc?"""
+    e = plan["items"][idx]
+    if e.get("standalone"):
+        key = "standalone:" + e["date"]
+    else:
+        key = next((x["title"] for x in reversed(plan["items"][:idx]) if x["kind"] == "heading"), "")
+    return (plan.get("sections", {}).get(key) or {}).get("status") == "published"

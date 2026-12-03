@@ -138,6 +138,12 @@ nav a.on{color:var(--accent)}
 .one .ft{margin-top:14px;font-size:13px;color:var(--mute);display:grid;gap:4px}
 @media (max-width:560px){.one .who{grid-template-columns:1fr}.one .thm{grid-template-columns:1fr}}
 
+.who-btn{border:0;cursor:pointer;font:inherit;font-size:12px;font-weight:600}
+.sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--bg);width:100%;max-width:560px;max-height:85vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom))}
+.picks{display:flex;flex-wrap:wrap;gap:8px}
+.pick{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:99px;padding:8px 13px;font:500 14px Inter,system-ui,sans-serif;cursor:pointer}
+.pick.on{background:var(--accent);border-color:var(--accent);color:#fff}
 /* study brief (Danny, Dec 2, 2026): one reading face (Source Serif 4) for everything you read, Inter only for small labels */
 .bf{--serif:"Source Serif 4","Iowan Old Style",Georgia,serif;background:var(--bg);border:1px solid var(--line);border-radius:18px;padding:22px 20px 26px;font-family:var(--serif);font-size:17.5px;line-height:1.62}
 .bf p{margin:0 0 10px}
@@ -348,7 +354,7 @@ function myCard(s, sv) {
   // ok = done (green), bad = late or not covered (red), plain = scheduled
   const cell = (label, val, st) => '<div class="' + (st || '') + '">' + label + '<b>' + val + '</b></div>';
   let h = '<div class="card mine' + (past ? ' past' : '') + '"><div class="row">' + tileDate(s.date) + '<div class="grow"><div class="big" style="font-size:19px;margin:0">' + esc(s.title) + '</div><div class="small mute">' + esc(s.passage) + '</div>';
-  h += '<div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap"><span class="pill dk">Danny</span>' + (s.tags || []).filter(t => t.toUpperCase() !== "DRAFT").map(t => '<span class="pill">' + esc(t) + '</span>').join("") + '</div></div></div>';
+  h += '<div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap">' + (past ? '<span class="pill dk">Danny</span>' : '<button class="pill dk who-btn" onclick="pickPreacher(\'' + s.date + '\')">Danny ▾</button>') + (s.tags || []).filter(t => t.toUpperCase() !== "DRAFT").map(t => '<span class="pill">' + esc(t) + '</span>').join("") + '</div></div></div>';
   if (!past && m.turn_in) {
     const today = 0;
     const draftDone = m.stage !== "not_started", finalDone = m.stage === "final";
@@ -369,10 +375,35 @@ function myCard(s, sv) {
   return h + sermonLinks(s) + '</div>';
 }
 
+// Who preaches (Danny, Dec 3, 2026: the app is primary and pushes to the doc). Tap the name on an upcoming
+// Sunday to change it; the app rewrites the [preacher] tag on that Sunday's line in the preaching doc.
+function whoPill(s, past) {
+  const who = s.danny ? "Danny" : (s.who || s.preacher || "?");
+  if (past) return '<span class="pill">' + esc(who) + '</span>';
+  return '<button class="pill who-btn" onclick="pickPreacher(\'' + s.date + '\')">' + esc(who) + ' ▾</button>';
+}
+function pickPreacher(date) {
+  const s = D.sundays.find(x => x.date === date);
+  const cur = s ? (s.danny ? "Danny" : s.preacher) : "";
+  const sp = D.speakers || [];
+  const btn = (tag, label) => '<button class="pick' + (tag.toLowerCase() === String(cur || "").toLowerCase() ? ' on' : '') + '" onclick="setPreacher(\'' + date + '\',\'' + esc(tag).replace(/'/g, "\\'") + '\')">' + esc(label) + '</button>';
+  let h = '<div class="sheet-bg" onclick="if(event.target===this)this.remove()"><div class="sheet"><div class="row" style="align-items:center"><b class="grow">Who preaches ' + short(date) + '?</b><button class="lnk" onclick="this.closest(\'.sheet-bg\').remove()">Close</button></div>';
+  h += '<div class="small mute" style="margin:2px 0 10px">' + esc(s ? s.title : "") + '</div>';
+  h += '<div class="picks">' + btn("?", "Not assigned (?)") + sp.filter(p => p.kind === "staff").map(p => btn(p.tag, p.name)).join("") + '</div>';
+  h += '<div class="small mute" style="margin:14px 0 6px">Guests</div><div class="picks">' + sp.filter(p => p.kind !== "staff").map(p => btn(p.tag, p.name)).join("") + '</div>';
+  h += '<div class="row" style="margin-top:14px;gap:8px"><input id="otherWho" class="inp grow" style="margin:0" placeholder="Someone else"><button class="btn" onclick="const v=$(\'#otherWho\').value.trim(); if(v) setPreacher(\'' + date + '\', v)">Set</button></div></div></div>';
+  document.body.insertAdjacentHTML("beforeend", h);
+}
+async function setPreacher(date, tag) {
+  const bg = document.querySelector(".sheet-bg");
+  if (bg) bg.querySelector(".sheet").style.opacity = ".5";
+  try { D = await api("/api/sunday", {date, preacher: tag}); if (bg) bg.remove(); render(); }
+  catch (e) { if (bg) bg.querySelector(".sheet").style.opacity = ""; alert(e.message); }
+}
 function guestCard(s) {
   const past = days(s.date) < 0;
   return '<div class="card guest' + (past ? ' past' : '') + '"><div class="row">' + tileDate(s.date) + '<div class="grow"><div class="big" style="font-size:17px;margin:0">' + esc(s.title) + '</div>' + (s.passage ? '<div class="small mute">' + esc(s.passage) + '</div>' : '') +
-    '<div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap"><span class="pill">' + esc(s.danny ? "Danny" : (s.who || s.preacher || "TBD")) + '</span>' + (s.tags || []).filter(t => t.toUpperCase() !== "DRAFT").map(t => '<span class="pill">' + esc(t) + '</span>').join("") + '</div>' +
+    '<div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap">' + whoPill(s, past) + (s.tags || []).filter(t => t.toUpperCase() !== "DRAFT").map(t => '<span class="pill">' + esc(t) + '</span>').join("") + '</div>' +
     (s.link ? '<div class="links"><a href="' + esc(s.link) + '" target="_blank">Open doc</a></div>' : '') + '</div></div></div>';
 }
 function pSermons() {
