@@ -175,19 +175,22 @@ function archive(){
 }
 
 function allSermons(){ return [...D.upcoming, ...D.archive].flatMap(g => g.sermons.map(s => s)); }
+function tabSermons(v){ return (v === "up" ? D.upcoming : D.archive).flatMap(g => g.sermons); }
+function inTab(v){ return new Set(tabSermons(v).map(s => s.id)); }
 function filtering(){ return F.who || F.book || F.tag || F.series; }
 function passes(s){
   return (!F.who || (s.speaker_list || []).includes(F.who)) && (!F.book || (s.books || []).includes(F.book)) &&
     (!F.tag || (s.tags || []).includes(F.tag)) && (!F.series || s.series === F.series);
 }
 function options(el, label, counts, cur, order){
+  if (cur && !(cur in counts)) counts[cur] = 0;  // keep the chosen filter visible on a tab where it has none
   const keys = Object.keys(counts).sort(order || ((a, b) => counts[b] - counts[a] || a.localeCompare(b)));
   el.innerHTML = `<option value="">${label}</option>` + keys.map(k => `<option value="${esc(k)}"${k === cur ? " selected" : ""}>${esc(k)} (${counts[k]})</option>`).join("");
   el.classList.toggle("on", !!cur);
 }
 function fillFilters(){
   const c = {who: {}, book: {}, tag: {}, series: {}}, BO = D.books || [];
-  for (const s of allSermons()){
+  for (const s of tabSermons(view)){
     if (s.no_sermon) continue;
     (s.speaker_list || []).forEach(n => c.who[n] = (c.who[n] || 0) + 1);
     (s.books || []).forEach(n => c.book[n] = (c.book[n] || 0) + 1);
@@ -201,10 +204,14 @@ function fillFilters(){
   options($("#fseries"), "All series", c.series, F.series, (a, b) => firstDate[b] < firstDate[a] ? -1 : 1);
   $("#fclear").hidden = !filtering() && !$("#q").value;
 }
-function resultList(list, note){
-  const rows = list.filter(passes).sort((a, b) => a.date < b.date ? 1 : -1).map(s => archRow(s, true));
+function resultList(list){
+  const here = inTab(view), other = view === "up" ? "arch" : "up";
+  const all = list.filter(passes), mine = all.filter(s => here.has(s.id)), elsewhere = all.length - mine.length;
+  const note = elsewhere ? ` · <a class="tabjump" data-v="${other}" href="#">${elsewhere} more in ${other === "up" ? "Upcoming" : "Archive"}</a>` : "";
+  list = mine;
+  const rows = list.sort((a, b) => view === "up" ? (a.date > b.date ? 1 : -1) : (a.date < b.date ? 1 : -1)).map(s => archRow(s, true));
   return rows.length ? `<div class="count">${rows.length} ${rows.length === 1 ? "sermon" : "sermons"}${note || ""}</div><details class="arch solo" open><summary style="display:none"></summary><div class="rows">${rows.join("")}</div></details>`
-    : `<div class="empty">No sermons match.</div>`;
+    : `<div class="empty">No sermons match here.${note ? "<br>" + note.replace(" · ", "") : ""}</div>`;
 }
 function draw(){
   if (!D) return;
@@ -213,7 +220,7 @@ function draw(){
   if (q.length >= 2 && lastResults) $("#main").innerHTML = resultList(lastResults);
   else if (filtering()) $("#main").innerHTML = resultList(allSermons().filter(s => !s.no_sermon));
   else $("#main").innerHTML = view === "up" ? upcoming() : archive();
-  document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.v === view && !filtering() && q.length < 2));
+  document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.v === view));
 }
 function setFilter(k, v){ F[k] = v; window.scrollTo(0, 0); draw(); }
 document.addEventListener("click", e => {
@@ -245,7 +252,9 @@ async function openReader(id){
 }
 function closeReader(){ $("#reader").style.display = "none"; document.body.style.overflow = ""; }
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeReader(); });
-document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { view = b.dataset.v; $("#q").value = ""; lastResults = null; F.who = F.book = F.tag = F.series = ""; draw(); window.scrollTo(0, 0); });
+function showTab(v){ view = v; if (F[ "series" ] && !tabSermons(v).some(s => s.series === F.series)) F.series = ""; draw(); window.scrollTo(0, 0); }
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => showTab(b.dataset.v));
+document.addEventListener("click", e => { const a = e.target.closest(".tabjump"); if (a){ e.preventDefault(); showTab(a.dataset.v); } });
 $("#q").addEventListener("input", e => { clearTimeout(searchTimer); const q = e.target.value; searchTimer = setTimeout(() => search(q), 250); });
 load();
 </script>
