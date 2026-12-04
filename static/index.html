@@ -740,7 +740,8 @@ function drStepState(st) {
 function drWorking() { const ss = drSer() ? drSer().sermons : []; return ss.some(s => Object.values(drX(s.date).jobs || {}).some(j => j.status === "working") || (drX(s.date).qa || []).some(q => q.status === "working")); }
 function drPoll() {
   clearTimeout(drTimer);
-  if (location.hash.startsWith("#drafts") && drWorking()) drTimer = setTimeout(() => loadDrafts(drSer().name), 5000);
+  // while Danny is typing in a box, wait: a redraw would take the keyboard away (Danny, Dec 4, 2026)
+  if (location.hash.startsWith("#drafts") && drWorking()) drTimer = setTimeout(() => typing() ? drPoll() : loadDrafts(drSer().name), 5000);
 }
 async function drPost(path, body) {
   try { DR = await api(path, Object.assign({series: drSer().name}, body)); }
@@ -977,6 +978,11 @@ function pDrafts() {
 
 const PAGES = {today: ["This week", pToday], sermons: ["Sermons", pSermons], devotional: ["Devotional", pDevotional], drafts: ["Drafts", pDrafts]};
 const OLD = {runway: "sermons", mine: "sermons", sundays: "sermons"};
+// Is the cursor in a text box on the page? Background refreshes hold off while it is.
+function typing() {
+  const a = document.activeElement;
+  return !!(a && a.closest && a.closest("#main") && (a.tagName === "TEXTAREA" || (a.tagName === "INPUT" && !/^(button|checkbox|radio)$/i.test(a.type))));
+}
 function render() {
   if (!D) return;
   let p = (location.hash || "#today").slice(1).split("/")[0];
@@ -986,12 +992,20 @@ function render() {
   // keep anything typed but not saved when the page redraws (polling, coming back to the app)
   const keep = {};
   document.querySelectorAll("#main [data-keep]").forEach(e => { if (e.dataset.dirty) keep[e.id] = e.value; });
+  // and keep the cursor where it was, if a redraw happens anyway
+  const ae = document.activeElement, fid = ae && ae.id && ae.closest && ae.closest("#main") ? ae.id : null;
+  const sel = fid && ae.selectionStart != null ? [ae.selectionStart, ae.selectionEnd, ae.scrollTop] : null;
+  const y = window.scrollY;
   $("#main").innerHTML = fn();
   Object.keys(keep).forEach(id => { const e = document.getElementById(id); if (e) { e.value = keep[id]; e.dataset.dirty = "1"; } });
+  if (fid) {
+    const e = document.getElementById(fid);
+    if (e) { e.focus({preventScroll: true}); if (sel) { try { e.setSelectionRange(sel[0], sel[1]); e.scrollTop = sel[2]; } catch (x) {} } window.scrollTo(0, y); }
+  }
   document.querySelectorAll("nav a").forEach(a => a.classList.toggle("on", a.dataset.p === (PAGES[p] ? p : "today")));
 }
 window.addEventListener("hashchange", () => { render(); window.scrollTo(0, 0); });
-document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !typing()) load(); });
 if (location.search.includes("connected=")) history.replaceState(null, "", "/" + location.hash);
 load();
 </script>
