@@ -725,7 +725,7 @@ const drSer = () => DR && DR.current;
 const drX = date => ((DR.store || {}).sermons || {})[date] || {commentaries: [], jobs: {}};
 function drDone(st, s) {
   const x = drX(s.date), store = DR.store || {};
-  if (st.k === "commentaries") return x.commentaries.length > 0;
+  if (st.k === "commentaries") return x.commentaries.length > 0 || !!x.no_commentary;
   if (st.job) return !!x[st.job];
   if (st.note) return !!(x[st.note] || "").trim();
   return false;
@@ -737,12 +737,13 @@ function drStepState(st) {
   const n = ss.filter(s => drDone(st, s)).length;
   return n === ss.length ? "Done" : n ? n + " of " + ss.length : "";
 }
-function drWorking() { const ss = drSer() ? drSer().sermons : []; return ss.some(s => Object.values(drX(s.date).jobs || {}).some(j => j.status === "working") || (drX(s.date).qa || []).some(q => q.status === "working")); }
+function drWorking() { const ss = drSer() ? drSer().sermons : []; if ((((DR.store || {}).jobs || {}).arc || {}).status === "working") return true; return ss.some(s => Object.values(drX(s.date).jobs || {}).some(j => j.status === "working") || (drX(s.date).qa || []).some(q => q.status === "working")); }
 function drPoll() {
   clearTimeout(drTimer);
   // while Danny is typing in a box, wait: a redraw would take the keyboard away (Danny, Dec 4, 2026)
   if (location.hash.startsWith("#drafts") && drWorking()) drTimer = setTimeout(() => typing() ? drPoll() : loadDrafts(drSer().name), 5000);
 }
+async function drNoComm(date, on) { await drPost("/api/drafts/note", {date, field: "no_commentary", value: on ? "1" : ""}); }
 async function drPost(path, body) {
   try { DR = await api(path, Object.assign({series: drSer().name}, body)); }
   catch (e) { alert(e.message.replace(/^\d+ /, "").replace(/^\{"error":"(.*)"\}$/, "$1")); }
@@ -813,7 +814,9 @@ function drCommentaries(s) {
   if (drOpen === s.date + "new") h += '<div><input id="cl' + s.date + '" data-keep="1" oninput="this.dataset.dirty=1" class="inp" placeholder="Commentator (e.g. Waltke)">' +
     '<textarea id="ct' + s.date + '" data-keep="1" oninput="this.dataset.dirty=1" class="inp" rows="12" placeholder="Paste the commentary text"></textarea>' +
     '<button class="btn" onclick="drSaveComm(\'' + s.date + '\',\'\')">Save commentary</button> <button class="lnk" onclick="drOpen=null;render()">Cancel</button></div>';
-  else h += '<div><button class="chip go" onclick="drOpen=\'' + s.date + 'new\';render()">+ Add commentary</button></div>';
+  else h += '<div><button class="chip go" onclick="drOpen=\'' + s.date + 'new\';render()">+ Add commentary</button>' +
+    (x.commentaries.length || x.no_commentary ? '' : ' <button class="chip" onclick="drNoComm(\'' + s.date + '\',1)">No commentary needed</button>') + '</div>';
+  if (x.no_commentary && !x.commentaries.length) h += '<div class="small mute" style="margin-top:4px">✓ No commentary needed for this passage · <button class="lnk" onclick="drNoComm(\'' + s.date + '\',0)">Undo</button></div>';
   return h + '</div></div>';
 }
 
@@ -835,7 +838,7 @@ function drResult(st, s) {
 function drJobCard(st, s) {
   const x = drX(s.date), j = (x.jobs || {})[st.job], has = !!x[st.job];
   let h = '<div class="card">' + drHead(s);
-  if (st.job === "brief" && !x.commentaries.length) h += '<div class="small bad-text" style="margin-top:6px">No commentaries pasted yet.</div>';
+  if (st.job === "brief" && !x.commentaries.length && !x.no_commentary) h += '<div class="small bad-text" style="margin-top:6px">No commentaries pasted yet.</div>';
   h += drResult(st, s) + drJob(x, st.job);
   if (!j || j.status !== "working") h += '<p style="margin:10px 0 0"><button class="' + (has ? 'chip' : 'btn') + '" onclick="drRun(\'' + s.date + '\',\'' + st.job + '\')">' + (has ? st.redo : st.go) + '</button></p>';
   return h + '</div>';
@@ -967,7 +970,14 @@ function pDrafts() {
   else if (st.note) ser.sermons.forEach(s => h += drNoteCard(st, s));
   else if (st.series) {
     h += '<div class="card small"><b>Sundays</b><div class="list" style="margin-top:6px">' + ser.all.map(a => '<div class="' + (a.danny ? '' : 'mute') + '">' + short(a.date) + ' · ' + esc(a.title) + ' <span class="mute">' + esc(a.passage) + (a.danny ? '' : ' · ' + esc(a.preacher)) + '</span></div>').join("") + '</div></div>';
+    const store = DR.store || {}, aj = (store.jobs || {}).arc;
+    // a starting paragraph from Claude the first time the step opens empty (Danny, Dec 5, 2026)
+    if (!(store.arc || "").trim() && !aj && DR.claude) setTimeout(() => drPost("/api/drafts/run", {kind: "arc"}), 0);
+    if (aj && aj.status === "working") h += '<div class="card small q-text">Writing a starting paragraph from your series intro, synopses and notes…</div>';
+    if (aj && aj.status === "error") h += '<div class="card small bad-text">Starting paragraph didn’t finish: ' + esc(aj.error) + '</div>';
     h += drSeriesNote(st.series, "Series arc", st.q, 12);
+    if (store.arc_from === "claude") h += '<div class="small mute" style="margin:-6px 4px 12px">Starting draft from Claude. Edit it and tap Save to make it yours.</div>';
+    if (!aj || aj.status !== "working") h += '<p style="margin:0 4px 12px"><button class="chip" onclick="if(!(DR.store.arc||\'\').trim()||confirm(\'Replace what\\\'s in the box with a new starting paragraph?\'))drPost(\'/api/drafts/run\',{kind:\'arc\',force:true})">' + ((store.arc || "").trim() ? 'Write a new starting paragraph' : 'Write a starting paragraph') + '</button></p>';
   } else if (st.k === "goals") {
     h += drSeriesNote("comm", "Communication strategy", ["One thing to keep top of mind in delivery: eye contact, pausing, rhythm…", "Goes in the footer of each rough draft."], 3);
     h += drSeriesNote("homiletic", "Homiletic goal", ["One homiletic concept to keep in mind: a strong main point, an applicable conclusion…", "Worked into each rough draft and highlighted."], 3);

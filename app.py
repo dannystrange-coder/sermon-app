@@ -22,7 +22,7 @@ Endpoints
   POST /api/drafts/pick        {"series"}  which series the wizard is on
   POST /api/drafts/note        {"series", "date" (empty = series note), "field", "value"}
   POST /api/drafts/commentary  {"series", "date", "id" (empty = new), "label", "text", "delete"}
-  POST /api/drafts/run         {"series", "date", "kind": resources|brief|final|onepage|draft}  starts a Claude job
+  POST /api/drafts/run         {"series", "date", "kind": resources|brief|final|onepage|draft|arc (series-level, "force")}  starts a Claude job
   POST /api/drafts/ask         {"series", "date", "question"}  a question about the study brief (answered in the background)
   POST /api/drafts/qa          {"series", "date", "id", "keep": true|false | "delete": true}
   GET  /api/status      what the server is doing (no secrets)
@@ -517,7 +517,10 @@ def api_drafts_run(body: Dict = Body(...)) -> JSONResponse:
     if kind == "draft" and not google_api.connected():
         return JSONResponse({"error": "Not signed in to Google"}, status_code=400)
     try:
-        drafts.start(name, str(body.get("date", "")), kind, data.cached().get("lines", []), data.now().date())
+        if kind == "arc":
+            drafts.start_arc(name, data.cached().get("lines", []), data.now().date(), force=bool(body.get("force")))
+        else:
+            drafts.start(name, str(body.get("date", "")), kind, data.cached().get("lines", []), data.now().date())
     except ValueError as e:
         return JSONResponse({"error": str(e)}, status_code=400)
     return _drafts(name)

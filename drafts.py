@@ -35,7 +35,8 @@ STORE = os.path.join(HERE, "data", "drafts.json")
 _lock = threading.Lock()
 _running = set()  # (series, date, kind) jobs alive in this process
 
-SERMON_NOTES = ("passage_text", "teaching", "theme", "character", "walkthrough")
+SERMON_NOTES = ("passage_text", "teaching", "theme", "character", "walkthrough", "no_commentary")
+# no_commentary (Danny, Dec 5, 2026): "1" = this passage doesn't need a commentary; step 1 counts it done.
 SERIES_NOTES = ("arc", "comm", "homiletic")
 KINDS = ("resources", "brief", "final", "onepage", "draft")
 
@@ -156,6 +157,9 @@ def view(name: str, lines: List[str], today: dt.date) -> Dict:
                 for q in x.get("qa", []):
                     if q.get("status") == "working" and (name, s["date"], "qa:" + q["id"]) not in _running:
                         q.update(status="error", error="Stopped when the app restarted. Ask again.")
+            aj = store.get("jobs", {}).get("arc")
+            if aj and aj.get("status") == "working" and (name, "", "arc") not in _running:
+                aj.update(status="error", error="Stopped when the app restarted. Try again.")
             _save(d)
     return {"series_list": [{"name": x["name"], "start": x["start"], "count": len(x["sermons"])} for x in series],
             "current": cur, "store": store, "claude": claude_api.configured(), "google": google_api.connected()}
@@ -183,6 +187,8 @@ def save_note(name: str, date: str, field: str, value: str) -> None:
                 raise ValueError("unknown field")
             s[field] = value
             s.setdefault("saved", {})[field] = _now()
+            if field == "arc":
+                s.pop("arc_from", None)
         _save(d)
     _mirror_later(name)
 
@@ -204,6 +210,8 @@ def save_commentary(name: str, date: str, cid: str, label: str, text: str, delet
 
 # ---- Claude jobs ----
 def start(name: str, date: str, kind: str, lines: List[str], today: dt.date) -> None:
+    if kind == "arc":
+        return start_arc(name, lines, today)
     if kind not in KINDS:
         raise ValueError("unknown job")
     key = (name, date, kind)
@@ -246,6 +254,73 @@ def _run(name: str, date: str, kind: str, lines: List[str], today: dt.date) -> N
             _save(d)
     finally:
         _running.discard((name, date, kind))
+
+
+# ---- series arc starting draft (Danny, Dec 5, 2026: "write just a brief paragraph ... the initial fill ... that I
+# can edit"). A series-level job: when the Series arc step opens with nothing written, the page starts it once;
+# Claude reads the series intro, every Sunday's synopsis and Danny's briefs and notes, and writes one paragraph
+# into the arc box (arc_from = "claude" until Danny saves his own). Status in series["jobs"]["arc"].
+def start_arc(name: str, lines: List[str], today: dt.date, force: bool = False) -> None:
+    key = (name, "", "arc")
+    if key in _running:
+        return
+    with _lock:
+        d = _load()
+        st = _series(d, name)
+        if (st.get("arc") or "").strip() and not force:
+            return
+        st.setdefault("jobs", {})["arc"] = {"status": "working", "at": _now()}
+        _save(d)
+    _running.add(key)
+    threading.Thread(target=_run_arc, args=(name, lines, today, force), name="draft-arc", daemon=True).start()
+
+
+def _run_arc(name: str, lines: List[str], today: dt.date, force: bool = False) -> None:
+    try:
+        import synopses
+        ser = next(x for x in doc_series(lines, today) if x["name"] == name)
+        with _lock:
+            st = _series(_load(), name)
+        rows = []
+        for a in ser["all"]:
+            desc = synopses.text(synopses.get("sermon", a["date"])) or next(
+                (z.get("doc_text", "") for z in ser["sermons"] if z["date"] == a["date"]), "")
+            x = st["sermons"].get(a["date"], {})
+            idea = ((x.get("brief") or {}).get("data") or {}).get("big_idea", "")
+            row = "%s: %s (%s) [%s]\nSynopsis: %s" % (a["date"], a["title"], a["passage"], a["preacher"], desc or "(none)")
+            if idea:
+                row += "\nStudy brief big idea: " + idea
+            for k, label in (("teaching", "Danny's teaching notes"), ("theme", "Danny's theme notes")):
+                if (x.get(k) or "").strip():
+                    row += "\n%s: %s" % (label, x[k].strip()[:1500])
+            rows.append(row)
+        intro = synopses.text(synopses.get("series", name)) or ser.get("intro") or "(none)"
+        system = claude_api.DANNY_RULES + """
+
+Task: remind Danny of the arc of this sermon series, as a starting point he will edit. Write ONE paragraph of 4 to 7
+plain sentences: where the series starts, how it moves Sunday by Sunday (name the sermons briefly), and where it
+lands. Build it from his series intro, his synopses and his notes; don't add ideas he didn't write. Sundays other
+people preach are part of the arc too. No heading, no list, no closing flourish, no editorial comment. Plain text only."""
+        msg = "Series: %s\n\nSeries intro:\n%s\n\nSundays in order:\n\n%s" % (name, intro, "\n\n".join(rows))
+        text = claude_api.chat(system, [{"role": "user", "content": msg}], max_tokens=1500, timeout=300).strip()
+        with _lock:
+            d = _load()
+            st = _series(d, name)
+            if force or not (st.get("arc") or "").strip() or st.get("arc_from") == "claude":
+                st["arc"] = text
+                st["arc_from"] = "claude"
+                st.setdefault("saved", {})["arc"] = _now()
+            st["jobs"]["arc"] = {"status": "done", "at": _now()}
+            _save(d)
+        _mirror_later(name)
+    except Exception as e:
+        with _lock:
+            d = _load()
+            _series(d, name).setdefault("jobs", {})["arc"] = {"status": "error", "at": _now(),
+                                                              "error": "%s: %s" % (type(e).__name__, str(e)[:300])}
+            _save(d)
+    finally:
+        _running.discard((name, "", "arc"))
 
 
 def _ref(s: Dict) -> str:
