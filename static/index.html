@@ -111,6 +111,7 @@ nav a{flex:1;text-align:center;text-decoration:none;color:var(--mute);font-size:
 nav a svg{display:block;margin:0 auto 2px;width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 nav a.on{color:var(--accent)}
 .btn{display:inline-block;background:var(--accent);color:#fff;border:0;border-radius:12px;padding:10px 16px;font:inherit;font-weight:600;text-decoration:none}
+.btn:disabled{background:var(--panel);color:var(--mute);cursor:default}
 .loading{height:2px;position:fixed;top:0;left:0;right:0;z-index:9;overflow:hidden}
 .loading:after{content:"";display:block;height:100%;width:30%;background:var(--accent);animation:ld 1s infinite linear;transform:translateX(-100%)}
 @keyframes ld{to{transform:translateX(400%)}}
@@ -356,7 +357,7 @@ function myCard(s, sv) {
   // ok = done (green), bad = late or not covered (red), plain = scheduled
   const cell = (label, val, st) => '<div class="' + (st || '') + '">' + label + '<b>' + val + '</b></div>';
   let h = '<div class="card mine' + (past ? ' past' : '') + '"><div class="row">' + tileDate(s.date) + '<div class="grow"><div class="big" style="font-size:19px;margin:0">' + esc(s.title) + '</div><div class="small mute">' + esc(s.passage) + '</div>';
-  h += '<div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap">' + (past ? '<span class="pill dk">Danny</span>' : '<button class="pill dk who-btn" onclick="pickPreacher(\'' + s.date + '\')">Danny ▾</button>') + (s.tags || []).filter(t => t.toUpperCase() !== "DRAFT").map(t => '<span class="pill">' + esc(t) + '</span>').join("") + '</div></div></div>';
+  h += '<div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap">' + (past ? '<span class="pill dk">Danny</span>' : '<button class="pill dk who-btn" onclick="pickPreacher(\'' + s.date + '\')">Danny ▾</button>') + labelPills(s, past) + '</div></div></div>';
   if (!past && m.turn_in) {
     const today = 0;
     const draftDone = m.stage !== "not_started", finalDone = m.stage === "final";
@@ -383,6 +384,12 @@ function whoPill(s, past) {
   const who = s.danny ? "Danny" : (s.who || s.preacher || "?");
   if (past) return '<span class="pill">' + esc(who) + '</span>';
   return '<button class="pill who-btn" onclick="pickPreacher(\'' + s.date + '\')">' + esc(who) + ' ▾</button>';
+}
+function labelPills(s, past) {
+  const tags = (s.tags || []).filter(t => t.toUpperCase() !== "DRAFT");
+  if (past) return tags.map(t => '<span class="pill">' + esc(t) + '</span>').join("");
+  return tags.map(t => '<button class="pill who-btn" onclick="pickPreacher(\'' + s.date + '\')">' + esc(t) + '</button>').join("") +
+    '<button class="pill who-btn" onclick="pickPreacher(\'' + s.date + '\')">+ Label</button>';
 }
 // Synopses (Danny, Dec 3, 2026): series intro and each Sunday's description, kept by the app and written into
 // the preaching doc. Paragraphs are separated by a blank line in the editor.
@@ -476,28 +483,65 @@ async function editSynopsis(kind, key) {
   };
 }
 
+// Edit a Sunday's preacher and labels (Danny, Dec 8, 2026: changing the preacher was too easy and the sheet went
+// half transparent while saving; he wanted labels editable here too). Tapping a name or label only marks the choice;
+// nothing is written until Save, and Save stays off until something changed.
+let SE = null;
+function sundayLabels() {
+  const seen = {};
+  (D.sundays || []).forEach(x => (x.tags || []).forEach(t => { if (t.toUpperCase() !== "DRAFT" && !/^\?$/.test(t)) seen[t] = 1; }));
+  return Object.keys(seen).sort((a, b) => a.localeCompare(b));
+}
 function pickPreacher(date) {
   const s = D.sundays.find(x => x.date === date);
-  const cur = s ? (s.danny ? "Danny" : s.preacher) : "";
-  const sp = D.speakers || [];
-  const btn = (tag, label) => '<button class="pick' + (tag.toLowerCase() === String(cur || "").toLowerCase() ? ' on' : '') + '" onclick="setPreacher(\'' + date + '\',\'' + esc(tag).replace(/'/g, "\\'") + '\')">' + esc(label) + '</button>';
-  let h = '<div class="sheet-bg" onclick="if(event.target===this)this.remove()"><div class="sheet"><div class="row" style="align-items:center"><b class="grow">Who preaches ' + short(date) + '?</b><button class="lnk" onclick="this.closest(\'.sheet-bg\').remove()">Close</button></div>';
-  h += '<div class="small mute" style="margin:2px 0 10px">' + esc(s ? s.title : "") + '</div>';
-  h += '<div class="picks">' + btn("?", "Not assigned (?)") + sp.filter(p => p.kind === "staff").map(p => btn(p.tag, p.name)).join("") + '</div>';
-  h += '<div class="small mute" style="margin:14px 0 6px">Guests</div><div class="picks">' + sp.filter(p => p.kind !== "staff").map(p => btn(p.tag, p.name)).join("") + '</div>';
-  h += '<div class="row" style="margin-top:14px;gap:8px"><input id="otherWho" class="inp grow" style="margin:0" placeholder="Someone else"><button class="btn" onclick="const v=$(\'#otherWho\').value.trim(); if(v) setPreacher(\'' + date + '\', v)">Set</button></div></div></div>';
-  document.body.insertAdjacentHTML("beforeend", h);
+  if (!s) return;
+  const who = s.danny ? "Danny" : (s.preacher || "?");
+  const labels = (s.tags || []).filter(t => t.toUpperCase() !== "DRAFT");
+  SE = {date, title: s.title, who0: who, who, labels0: labels.slice(), labels: labels.slice(), saving: false, err: ""};
+  document.body.insertAdjacentHTML("beforeend", '<div class="sheet-bg" id="seBg" onclick="if(event.target===this&&!SE.saving)this.remove()"><div class="sheet" id="seSheet"></div></div>');
+  seDraw();
 }
-async function setPreacher(date, tag) {
-  const bg = document.querySelector(".sheet-bg");
-  if (bg) bg.querySelector(".sheet").style.opacity = ".5";
-  try { D = await api("/api/sunday", {date, preacher: tag}); if (bg) bg.remove(); render(); }
-  catch (e) { if (bg) bg.querySelector(".sheet").style.opacity = ""; alert(e.message); }
+function seChanged() {
+  return SE.who.toLowerCase() !== SE.who0.toLowerCase() || JSON.stringify(SE.labels) !== JSON.stringify(SE.labels0);
+}
+function seDraw() {
+  const el = $("#seSheet"); if (!el) return;
+  const q = v => esc(JSON.stringify(v));
+  const sp = D.speakers || [];
+  const known = sp.some(p => p.tag.toLowerCase() === SE.who.toLowerCase()) || SE.who === "?";
+  const btn = (tag, label) => '<button class="pick' + (tag.toLowerCase() === SE.who.toLowerCase() ? ' on' : '') + '" onclick="seWho(' + q(tag) + ')">' + esc(label) + '</button>';
+  let h = '<div class="row" style="align-items:center"><b class="grow">' + esc(short(SE.date)) + '</b><button class="lnk" onclick="seClose()">Close</button></div>';
+  h += '<div class="small mute" style="margin:2px 0 12px">' + esc(SE.title) + '</div>';
+  h += '<div class="small mute" style="margin:0 0 6px">Labels</div><div class="picks">';
+  h += SE.labels.length ? SE.labels.map((t, i) => '<button class="pick on" onclick="seDrop(' + i + ')">' + esc(t) + ' ×</button>').join("") : '<span class="small mute">None</span>';
+  h += '</div>';
+  const sug = sundayLabels().filter(t => SE.labels.indexOf(t) < 0);
+  if (sug.length) h += '<div class="picks" style="margin-top:8px">' + sug.map(t => '<button class="pick" onclick="seAdd(' + q(t) + ')">+ ' + esc(t) + '</button>').join("") + '</div>';
+  h += '<div class="row" style="margin-top:8px;gap:8px"><input id="seNew" class="inp grow" style="margin:0" placeholder="New label" onkeydown="if(event.key===\'Enter\')seAddNew()"><button class="btn" onclick="seAddNew()">Add</button></div>';
+  h += '<div class="small mute" style="margin:18px 0 6px">Preacher</div><div class="picks">' + btn("?", "Not assigned (?)") + sp.filter(p => p.kind === "staff").map(p => btn(p.tag, p.name)).join("") + (known ? '' : btn(SE.who, SE.who)) + '</div>';
+  h += '<details style="margin-top:10px"><summary class="small mute">Guests and others</summary><div class="picks" style="margin-top:8px">' + sp.filter(p => p.kind !== "staff").map(p => btn(p.tag, p.name)).join("") + '</div>';
+  h += '<div class="row" style="margin-top:10px;gap:8px"><input id="seOther" class="inp grow" style="margin:0" placeholder="Someone else"><button class="btn" onclick="const v=$(\'#seOther\').value.trim(); if(v) seWho(v)">Choose</button></div></details>';
+  h += '<div class="row" style="margin-top:18px;gap:12px;align-items:center"><button class="btn" id="seSave" onclick="seSave()"' + (seChanged() && !SE.saving ? '' : ' disabled') + '>' + (SE.saving ? 'Saving…' : 'Save') + '</button><span class="small ' + (SE.err ? 'bad-text' : 'mute') + '">' + esc(SE.err) + '</span></div>';
+  el.innerHTML = h;
+}
+function seWho(tag) { if (SE.saving) return; SE.who = tag; SE.err = ""; seDraw(); }
+function seAdd(t) { if (SE.saving) return; t = t.replace(/[\[\]]/g, "").trim(); if (t && SE.labels.indexOf(t) < 0) SE.labels.push(t); SE.err = ""; seDraw(); }
+function seAddNew() { const v = $("#seNew").value; seAdd(v); }
+function seDrop(i) { if (SE.saving) return; SE.labels.splice(i, 1); SE.err = ""; seDraw(); }
+function seClose() { if (SE && SE.saving) return; const b = $("#seBg"); if (b) b.remove(); SE = null; }
+async function seSave() {
+  if (!seChanged() || SE.saving) return;
+  const body = {date: SE.date};
+  if (SE.who.toLowerCase() !== SE.who0.toLowerCase()) body.preacher = SE.who;
+  if (JSON.stringify(SE.labels) !== JSON.stringify(SE.labels0)) body.labels = SE.labels;
+  SE.saving = true; seDraw();
+  try { D = await api("/api/sunday", body); SE.saving = false; seClose(); render(); }
+  catch (e) { SE.saving = false; SE.err = "Not saved: " + e.message; seDraw(); }
 }
 function guestCard(s) {
   const past = days(s.date) < 0;
   return '<div class="card guest' + (past ? ' past' : '') + '"><div class="row">' + tileDate(s.date) + '<div class="grow"><div class="big" style="font-size:17px;margin:0">' + esc(s.title) + '</div>' + (s.passage ? '<div class="small mute">' + esc(s.passage) + '</div>' : '') +
-    '<div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap">' + whoPill(s, past) + (s.tags || []).filter(t => t.toUpperCase() !== "DRAFT").map(t => '<span class="pill">' + esc(t) + '</span>').join("") + '</div>' +
+    '<div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap">' + whoPill(s, past) + labelPills(s, past) + '</div>' +
     (s.link ? '<div class="links"><a href="' + esc(s.link) + '" target="_blank">Open doc</a></div>' : '') + '</div></div></div>';
 }
 function pSermons() {
