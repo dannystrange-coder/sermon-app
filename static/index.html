@@ -388,8 +388,7 @@ function whoPill(s, past) {
 function labelPills(s, past) {
   const tags = (s.tags || []).filter(t => t.toUpperCase() !== "DRAFT");
   if (past) return tags.map(t => '<span class="pill">' + esc(t) + '</span>').join("");
-  return tags.map(t => '<button class="pill who-btn" onclick="pickPreacher(\'' + s.date + '\')">' + esc(t) + '</button>').join("") +
-    '<button class="pill who-btn" onclick="pickPreacher(\'' + s.date + '\')">+ Label</button>';
+  return tags.map(t => '<button class="pill who-btn" onclick="pickPreacher(\'' + s.date + '\')">' + esc(t) + '</button>').join("");
 }
 // Synopses (Danny, Dec 3, 2026): series intro and each Sunday's description, kept by the app and written into
 // the preaching doc. Paragraphs are separated by a blank line in the editor.
