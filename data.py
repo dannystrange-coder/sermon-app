@@ -88,7 +88,8 @@ def refresh() -> Dict:
                     upcoming.capture(lines)
                 start = _rfc3339(n - dt.timedelta(days=1))
                 end = _rfc3339(n + dt.timedelta(days=HORIZON_DAYS))
-                ev = google_api.events(PREP_CAL, start, end)
+                # prep blocks from 4 weeks back, so draft days already spent count toward their batch
+                ev = google_api.events(PREP_CAL, _rfc3339(n - dt.timedelta(days=plan.ROUGH_WINDOW_DAYS)), end)
                 blocks = [{"title": e.get("summary", "Prep"), "start": _local(e["start"]["dateTime"]),
                            "end": _local(e["end"]["dateTime"]), "id": e.get("id"),
                            "app_title": ((e.get("extendedProperties") or {}).get("private") or {}).get("sermonAppTitle")}
