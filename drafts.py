@@ -89,16 +89,19 @@ def _clean(raw: str) -> str:
 
 
 def doc_series(lines: List[str], today: dt.date) -> List[Dict]:
-    """Series in the doc with an upcoming Danny sermon (not CNL/Easter/Christmas), with the doc's text."""
+    """Series in the doc with an upcoming Danny sermon, with the doc's text. Christmas Eve, Easter and other special
+    Sundays are included once they have a passage (Danny, Dec 10, 2026: he asks questions of the Christmas Eve
+    commentaries too); a CNL with no passage stays out."""
     doc = preaching.parse(lines, today)
     out = []
     for ser in doc["series"]:
-        mine = [s for s in ser["sermons"] if s["danny"] and not s["special"] and dt.date.fromisoformat(s["date"]) >= today]
+        mine = [s for s in ser["sermons"] if s["danny"] and dt.date.fromisoformat(s["date"]) >= today
+                and (not s["special"] or (s["passage"] or "").strip())]  # a special Sunday once it has a passage
         if not mine:
             continue
         out.append({"name": ser["name"], "start": ser["start"],
                     "sermons": [{"date": s["date"], "title": s["title"], "passage": s["passage"], "link": s["link"],
-                                 "draft": s["draft"], "id": s["id"]} for s in mine],
+                                 "draft": s["draft"], "id": s["id"], "special": s["special"]} for s in mine],
                     "all": [{"date": s["date"], "title": s["title"], "passage": s["passage"],
                              "preacher": s["preacher"], "danny": s["danny"]} for s in ser["sermons"]]})
     _attach_doc_text(lines, today, out)
@@ -537,7 +540,8 @@ def _answer(name: str, date: str, qid: str, lines: List[str], today: dt.date) ->
         earlier = [q for q in qa if q["status"] == "done" and q["id"] != qid]
         system = claude_api.DANNY_RULES + """
 
-Task: Danny has read his study brief on this passage and has a question. Answer it from his commentaries.
+Task: Danny is working on this sermon (studying, writing notes, drafting or finishing the final) and has a question
+about the passage. Answer it from his commentaries.
 - Start with what his pasted commentaries say, naming each commentator ("Waltke says…"). Give the substance, with the
   Hebrew or Greek when it decides the question.
 - Then anything the web resources listed add, named.
@@ -548,7 +552,7 @@ Task: Danny has read his study brief on this passage and has a question. Answer 
 - Answer exactly what he asked, as briefly as the question allows (usually 80 to 250 words). Short paragraphs.
   You may use **bold** for a commentator's name at the start of a paragraph. No headings, no closing summary."""
         msg = (_sermon_context(ser, s, st, commentaries=True) + _resources_text(x) +
-               "\n\nHis study brief:\n" + brief_md(x.get("brief") or {}))
+               ("\n\nHis study brief:\n" + brief_md(x["brief"]) if x.get("brief") else ""))
         if earlier:
             msg += "\n\nEarlier questions and answers:\n" + "\n\n".join("Q: %s\nA: %s" % (q["q"], q["a"]) for q in earlier[-6:])
         msg += "\n\nDanny's question: " + item["q"]

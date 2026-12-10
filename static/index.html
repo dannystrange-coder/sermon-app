@@ -120,6 +120,9 @@ nav a.on{color:var(--accent)}
 .steps a:first-child{border-top:0}.steps .grow{flex:1}
 .steps .n{flex:none;width:28px;height:28px;border-radius:99px;background:var(--panel);color:var(--mute);display:grid;place-items:center;font-size:13px;font-weight:600}
 .steps .n.ok{background:var(--good-soft);color:var(--good)}
+.steps .dots{display:flex;gap:4px}.steps .dots i{width:10px;height:10px;border-radius:99px;border:1.5px solid var(--line);display:block}.steps .dots i.on{background:var(--good);border-color:var(--good)}
+.phase{display:flex;gap:8px;align-items:center;margin:16px 4px 8px;font-weight:700;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.phase .pn{width:22px;height:22px;border-radius:99px;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-size:12px;letter-spacing:0}.phase .pn.ok{background:var(--good)}
 .q{font-size:14px;color:var(--mute);margin:2px 0}
 .md h3{font-family:"Libre Caslon Text",Georgia,serif;font-weight:400;font-size:18px;margin:18px 0 6px}.md h4{font-size:15px;margin:14px 0 4px}
 .md p{margin:6px 0}.md ul{margin:4px 0;padding-left:20px}.md mark{background:light-dark(#fff3a0,#5a4d12);color:inherit}
@@ -746,18 +749,20 @@ function pDevotional() {
 
 // ---- Drafts (Draft wizard, Danny, Dec 1, 2026) ----
 let DR = null, drOpen = null, drTimer = null;
+// Three phases (Danny, Dec 10, 2026): gather and study, write notes per sermon, then draft.
+const DPHASES = ["Study", "Notes", "Drafting"];
 const DSTEPS = [
-  {k: "commentaries", t: "Commentaries"},
-  {k: "resources", t: "Resources", job: "resources", go: "Find resources", redo: "Search again"},
-  {k: "briefs", t: "Study briefs", job: "brief", go: "Write study brief", redo: "Rewrite"},
-  {k: "teaching", t: "Teaching notes", note: "teaching", q: ["How will you structure the passage?", "What argument are you making?", "What are you teaching as you walk through it?"]},
-  {k: "arc", t: "Series arc", series: "arc", q: ["Where is the series going, sermon by sermon?"]},
-  {k: "theme", t: "Theme notes", note: "theme", q: ["What is this sermon about?", "What are you asserting about what it’s about?"]},
-  {k: "character", t: "Character notes", note: "character", q: ["Who is this sermon primarily for? Describe them.", "Who are the two secondary listeners?", "Where does the sermon meet them? Where are they before it, and where are they after?"]},
-  {k: "goals", t: "Series goals"},
-  {k: "onepage", t: "One-page briefs", job: "onepage", go: "Make one-page brief", redo: "Remake"},
-  {k: "walkthrough", t: "Walk-through summary", note: "walkthrough", q: ["After walking the text, where does this sermon go?"]},
-  {k: "draft", t: "Rough drafts", job: "draft", go: "Make rough draft", redo: "Remake (rewrites the same doc)"},
+  {k: "commentaries", t: "Commentaries", ph: 0},
+  {k: "resources", t: "Resources", ph: 0, job: "resources", go: "Find resources", redo: "Search again"},
+  {k: "briefs", t: "Study briefs", ph: 0, job: "brief", go: "Write study brief", redo: "Rewrite"},
+  {k: "arc", t: "Series arc", ph: 0, series: "arc", q: ["Where is the series going, sermon by sermon?"]},
+  {k: "goals", t: "Series goals", ph: 0},
+  {k: "teaching", t: "Teaching notes", ph: 1, note: "teaching", q: ["How will you structure the passage?", "What argument are you making?", "What are you teaching as you walk through it?"]},
+  {k: "theme", t: "Theme notes", ph: 1, note: "theme", q: ["What is this sermon about?", "What are you asserting about what it’s about?"]},
+  {k: "character", t: "Character notes", ph: 1, note: "character", q: ["Who is this sermon primarily for? Describe them.", "Who are the two secondary listeners?", "Where does the sermon meet them? Where are they before it, and where are they after?"]},
+  {k: "onepage", t: "One-page briefs", ph: 2, job: "onepage", go: "Make one-page brief", redo: "Remake"},
+  {k: "walkthrough", t: "Initial draft", ph: 2, note: "walkthrough", q: ["Walk the text and write where this sermon goes."]},
+  {k: "draft", t: "Rough drafts", ph: 2, job: "draft", go: "Make rough draft", redo: "Remake (rewrites the same doc)"},
 ];
 const JOBKEY = {resources: "resources", brief: "brief", onepage: "onepage", draft: "draft"};
 async function loadDrafts(name) {
@@ -828,7 +833,7 @@ function mdHtml(t) {
 const drRef = s => String(s.passage || "").replace(/^[^:]*?[A-Za-z ]+:\s(?=\d?\s?[A-Z])/, "");
 function drHead(s) {
   return '<div class="when">' + fmt(s.date) + '</div><div class="big" style="font-size:20px;margin:2px 0 2px">' + esc(s.title) + '</div><div class="small mute">' + esc(s.passage) +
-    (drRef(s) ? ' · <a href="' + niv(drRef(s)) + '" target="_blank">NIV</a>' : '') + '</div>';
+    (drRef(s) ? ' · <a href="' + niv(drRef(s)) + '" target="_blank">NIV</a>' : '') + ' · <a href="#drafts/ask/' + s.date + '">Ask a question</a></div>';
 }
 function drNote(id, val, rows) { return '<textarea id="' + id + '" data-keep="1" oninput="this.dataset.dirty=1" class="inp" rows="' + (rows || 8) + '">' + esc(val || "") + '</textarea>'; }
 function drSaved(at) { return at ? ' <span class="tiny mute">Saved ' + esc(at.slice(5, 10).replace("-", "/")) + ' ' + esc(at.slice(11)) + '</span>' : ''; }
@@ -929,21 +934,21 @@ function drAnswer(t) {
 function drAsk(s) {
   const x = drX(s.date), qa = x.qa || [], fj = (x.jobs || {}).final, b = x.brief;
   let h = '<div class="ask noprint"><h2>Your questions</h2>';
-  if (!b) return h + '<p class="small mute">Write the study brief first.</p></div>';
-  h += '<div class="small mute">Answers come from your commentaries first. Keep the ones you want in the final brief.</div>';
+  h += '<div class="small mute">Answers come from your commentaries first, then the resources.' + (b ? ' Keep the ones you want in the final brief.' : '') + '</div>';
   qa.forEach(q => {
     h += '<div class="qa"><div class="qq">' + esc(q.q) + '</div>';
     if (q.status === "working") h += '<div class="small q-text" style="margin-top:6px">Working… asked ' + esc(q.at.slice(11)) + '</div>';
     else if (q.status === "error") h += '<div class="small bad-text" style="margin-top:6px">Didn’t finish: ' + esc(q.error || "") + '</div>';
     else h += '<div class="aa">' + drAnswer(q.a) + '</div>';
     h += '<div class="acts">';
-    if (q.status === "done") h += '<button class="chip' + (q.keep ? ' kept' : '') + '" onclick="drQa(\'' + s.date + '\',\'' + q.id + '\',' + (!q.keep) + ')">' + (q.keep ? '✓ Kept' : 'Keep') + '</button>';
+    if (q.status === "done" && b) h += '<button class="chip' + (q.keep ? ' kept' : '') + '" onclick="drQa(\'' + s.date + '\',\'' + q.id + '\',' + (!q.keep) + ')">' + (q.keep ? '✓ Kept' : 'Keep') + '</button>';
     if (q.in_final && q.keep) h += '<span class="tiny mute">In the final brief</span>';
     if (q.status !== "working") h += '<span class="grow"></span><button class="lnk" onclick="drQaDel(\'' + s.date + '\',\'' + q.id + '\')">Delete</button>';
     h += '</div></div>';
   });
   h += '<textarea id="ask' + s.date + '" data-keep="1" oninput="this.dataset.dirty=1" class="inp" rows="3" placeholder="Ask about this passage"></textarea>' +
     '<button class="btn" onclick="drAskSend(\'' + s.date + '\')">Ask</button>';
+  if (!b) return h + '</div>';
   const kept = qa.filter(q => q.keep && q.status === "done");
   const changed = b.version !== "final" || kept.map(q => q.id).join() !== qa.filter(q => q.in_final).map(q => q.id).join();
   if (fj && fj.status === "working") h += '<div class="small q-text" style="margin-top:14px">Making the final brief… started ' + esc(fj.at.slice(11)) + '. This takes a few minutes.</div>';
@@ -969,6 +974,16 @@ function drBriefPage(s) {
   h += '<div class="bf">' + drBriefBody(s, x.brief) + '</div>';
   return h + drAsk(s);
 }
+function drAskPage(s) {
+  const x = drX(s.date), res = ((x.resources || {}).items || []);
+  let h = '<div class="noprint" style="margin:0 4px 10px"><a class="lnk" href="#drafts">Back</a></div>';
+  h += '<div class="card">' + drHead(s).replace(/ · <a href="#drafts\/ask\/[^"]*">Ask a question<\/a>/, '');
+  const comm = x.commentaries.map(c => esc(c.label)).join(", ");
+  h += '<div class="small" style="margin-top:10px"><b>Commentaries:</b> ' + (comm || '<span class="bad-text">none pasted yet</span> · <a href="#drafts/commentaries">Add</a>') + '</div>';
+  h += '<div class="small"><b>Resources:</b> ' + (res.length ? res.length + ' found' : '<span class="mute">none yet</span> · <a href="#drafts/resources">Find</a>') + '</div>';
+  if (x.brief || x.onepage) h += '<div class="links">' + (x.brief ? '<a href="#drafts/brief/' + s.date + '">Study brief</a>' : '') + (x.onepage ? '<a href="#drafts/page/' + s.date + '">One-page brief</a>' : '') + '</div>';
+  return h + '</div>' + drAsk(s);
+}
 function drOnePage(s) {
   const x = drX(s.date), o = (x.onepage || {}).data, store = DR.store || {};
   let h = '<div class="noprint" style="margin:0 4px 10px"><a class="lnk" href="#drafts/onepage">Back</a> <button class="lnk" onclick="print()">Print</button></div>';
@@ -993,19 +1008,29 @@ function pDrafts() {
   const parts = location.hash.split("/"), step = parts[1] || "", sermon = parts[2] ? ser.sermons.find(s => s.date === parts[2]) : null;
   if (step === "brief" && sermon) return drBriefPage(sermon);
   if (step === "page" && sermon) return drOnePage(sermon);
+  if (step === "ask" && sermon) return drAskPage(sermon);
   const i = DSTEPS.findIndex(x => x.k === step);
   if (i < 0) {
     let h = "";
     if (DR.series_list.length > 1) h += '<div class="row" style="gap:6px;flex-wrap:wrap;margin:0 0 12px">' + DR.series_list.map((x, k) => '<button class="chip' + (x.name === ser.name ? ' go' : '') + '" onclick="drPick(DR.series_list[' + k + '].name)">' + esc(x.name) + '</button>').join("") + '</div>';
     h += '<div class="row" style="margin:4px 4px 10px"><div class="series grow" style="margin:0">' + esc(ser.name) + '</div><span class="small mute">' + ser.sermons.map(s => short(s.date)).join(" · ") + '</span></div>';
     if (!DR.claude) h += '<div class="card small mute">Needs the Claude API key on the Mac mini.</div>';
-    h += '<div class="card"><div class="steps">' + DSTEPS.map((st, k) => { const v = drStepState(st);
-      return '<a href="#drafts/' + st.k + '"><span class="n' + (v === "Done" ? ' ok' : '') + '">' + (v === "Done" ? "✓" : k + 1) + '</span><span class="grow">' + st.t + '</span><span class="small mute">' + (v === "Done" ? "" : v) + '</span></a>'; }).join("") + '</div></div>';
+    h += '<div class="card"><b>Ask a question</b><div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">' + ser.sermons.map(s => {
+      const n = (drX(s.date).qa || []).length;
+      return '<a class="chip" href="#drafts/ask/' + s.date + '">' + short(s.date) + ' · ' + esc(s.title) + (n ? ' <span class="mute">(' + n + ')</span>' : '') + '</a>'; }).join("") + '</div></div>';
+    const dots = st => (st.series || st.k === "goals") ? "" : '<span class="dots">' + ser.sermons.map(s => '<i class="' + (drDone(st, s) ? 'on' : '') + '" title="' + esc(short(s.date)) + '"></i>').join("") + '</span>';
+    DPHASES.forEach((ph, p) => {
+      const sts = DSTEPS.filter(st => st.ph === p), done = sts.every(st => drStepState(st) === "Done");
+      h += '<div class="phase"><span class="pn' + (done ? ' ok' : '') + '">' + (done ? '✓' : p + 1) + '</span>' + ph + '</div>';
+      h += '<div class="card"><div class="steps">' + sts.map(st => { const v = drStepState(st);
+        return '<a href="#drafts/' + st.k + '"><span class="n' + (v === "Done" ? ' ok' : '') + '">' + (v === "Done" ? "✓" : sts.indexOf(st) + 1) + '</span><span class="grow">' + st.t + '</span>' + (dots(st) || '<span class="small mute">Whole series</span>') + '</a>'; }).join("") + '</div></div>';
+    });
+    h += '<p class="tiny mute" style="margin:0 4px 8px">Dots: ' + ser.sermons.map(s => short(s.date)).join(", ") + '</p>';
     if ((DR.store || {}).notes_doc) h += '<p class="tiny mute" style="margin:0 4px">Your notes are copied to the Google Doc <a href="https://docs.google.com/document/d/' + esc(DR.store.notes_doc) + '/edit" target="_blank">' + esc(ser.name) + ': draft notes</a>.</p>';
     return h;
   }
   const st = DSTEPS[i], nx = DSTEPS[i + 1];
-  let h = '<div class="row" style="margin:0 4px 10px;align-items:center"><a class="lnk" href="#drafts">All steps</a><span class="grow"></span><span class="small mute">Step ' + (i + 1) + ' of ' + DSTEPS.length + '</span></div>';
+  let h = '<div class="row" style="margin:0 4px 10px;align-items:center"><a class="lnk" href="#drafts">All steps</a><span class="grow"></span><span class="small mute">' + DPHASES[st.ph] + ' · step ' + (DSTEPS.filter(z => z.ph === st.ph).indexOf(st) + 1) + ' of ' + DSTEPS.filter(z => z.ph === st.ph).length + '</span></div>';
   h += '<div class="row" style="margin:0 4px 12px;align-items:center"><h2 class="grow" style="margin:0">' + st.t + '</h2>' +
     (st.job && ser.sermons.length > 1 && !drWorking() ? '<button class="chip" onclick="drRunAll(\'' + st.job + '\')">' + (st.job === "draft" ? "Make all" : "Run for all") + '</button>' : '') + '</div>';
   if (st.k === "commentaries") ser.sermons.forEach(s => h += drCommentaries(s));
