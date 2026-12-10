@@ -121,6 +121,13 @@ nav a.on{color:var(--accent)}
 .steps .n{flex:none;width:28px;height:28px;border-radius:99px;background:var(--panel);color:var(--mute);display:grid;place-items:center;font-size:13px;font-weight:600}
 .steps .n.ok{background:var(--good-soft);color:var(--good)}
 .steps .dots{display:flex;gap:4px}.steps .dots i{width:10px;height:10px;border-radius:99px;border:1.5px solid var(--line);display:block}.steps .dots i.on{background:var(--good);border-color:var(--good)}
+.cm{border-top:1px solid var(--line);padding:10px 0;margin-top:8px;font-size:15px}.cm.res{opacity:.6}
+.cm .qt{border-left:3px solid var(--gold);padding:1px 0 1px 8px;margin:4px 0;color:var(--mute);font-style:italic;font-size:14px}
+.cm .rp{margin:4px 0 0 12px;font-size:14px}
+a.card.fnc{display:block;text-decoration:none;color:var(--ink)}
+.pill.dash{background:transparent;border:1px dashed var(--line)}
+.marks{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.marks span{font-size:12px;padding:3px 8px;border-radius:99px;border:1px solid var(--line);color:var(--mute)}
+.marks span.on{background:var(--good-soft);color:var(--good);border-color:transparent}
 .phase{display:flex;gap:8px;align-items:center;margin:16px 4px 8px;font-weight:700;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
 .phase .pn{width:22px;height:22px;border-radius:99px;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-size:12px;letter-spacing:0}.phase .pn.ok{background:var(--good)}
 .q{font-size:14px;color:var(--mute);margin:2px 0}
@@ -204,6 +211,7 @@ nav a.on{color:var(--accent)}
   <a href="#sermons" data-p="sermons"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Sermons</a>
   <a href="#devotional" data-p="devotional"><svg viewBox="0 0 24 24"><path d="M12 6c-2-1.5-5-2-8-1.8v13c3-.2 6 .3 8 1.8 2-1.5 5-2 8-1.8v-13c-3-.2-6 .3-8 1.8z"/><path d="M12 6v13"/></svg>Devotional</a>
   <a href="#drafts" data-p="drafts"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M14 6l4 4"/></svg>Drafts</a>
+  <a href="#finals" data-p="finals"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9.5 13.5l2 2 4-4.5"/></svg>Finals</a>
 </nav>
 <script>
 let D = null;
@@ -228,7 +236,7 @@ async function api(path, body) {
   } finally { $("#ld").classList.add("hide"); }
 }
 async function load() { try { D = await api("/api/data"); render(); } catch (e) { $("#main").innerHTML = '<div class="card">Couldn\'t load: ' + esc(e.message) + '</div>'; } }
-async function refresh() { $("#rf").textContent = "…"; try { D = await api("/api/refresh", {}); if (location.hash.startsWith("#devotional")) DV = await api("/api/devotional"); if (location.hash.startsWith("#drafts") && DR) DR = await api("/api/drafts?series=" + encodeURIComponent((DR.current || {}).name || "")); render(); } finally { $("#rf").textContent = "Refresh"; } }
+async function refresh() { $("#rf").textContent = "…"; try { D = await api("/api/refresh", {}); if (location.hash.startsWith("#devotional")) DV = await api("/api/devotional"); if (location.hash.startsWith("#drafts") && DR) DR = await api("/api/drafts?series=" + encodeURIComponent((DR.current || {}).name || "")); if (location.hash.startsWith("#finals")) FN = await api("/api/finals"); render(); } finally { $("#rf").textContent = "Refresh"; } }
 
 function sermonLinks(s) {
   const l = [];
@@ -1054,7 +1062,129 @@ function pDrafts() {
   return h;
 }
 
-const PAGES = {today: ["This week", pToday], sermons: ["Sermons", pSermons], devotional: ["Devotional", pDevotional], drafts: ["Drafts", pDrafts]};
+// ---- Finals (Danny, Dec 10, 2026): after the draft is linked, until it's preached ----
+let FN = null, fnOpen = null, fnTimer = null;
+async function loadFinals() {
+  try { FN = await api("/api/finals"); } catch (e) { FN = {error: e.message}; }
+  render();
+}
+async function fnPost(path, body) {
+  try { FN = await api(path, body); }
+  catch (e) { alert(e.message.replace(/^\d+ /, "").replace(/^\{"error":"(.*)"\}$/, "$1")); }
+  render();
+}
+function fnWorking() {
+  return ((FN || {}).sermons || []).some(s => Object.values((s.f || {}).jobs || {}).some(j => j.status === "working") || (s.qa || []).some(q => q.status === "working"));
+}
+function fnPoll() {
+  clearTimeout(fnTimer);
+  if (location.hash.startsWith("#finals") && fnWorking()) fnTimer = setTimeout(() => typing() ? fnPoll() : loadFinals(), 5000);
+}
+function fnJob(s, kind, go, redo, has) {
+  const j = ((s.f || {}).jobs || {})[kind];
+  if (j && j.status === "working") return '<div class="small q-text" style="margin-top:8px">Working… started ' + esc(j.at.slice(11)) + '. This can take a few minutes.</div>';
+  let h = j && j.status === "error" ? '<div class="small bad-text" style="margin-top:8px">Didn’t finish: ' + esc(j.error) + '</div>' : '';
+  return h + '<p style="margin:10px 0 0"><button class="' + (has ? 'chip' : 'btn') + '" onclick="fnPost(\'/api/finals/run\',{date:\'' + s.date + '\',kind:\'' + kind + '\'})">' + (has ? redo : go) + '</button></p>';
+}
+const fnAt = at => at ? '<span class="tiny mute">' + esc(at.slice(5, 10).replace("-", "/")) + ' ' + esc(at.slice(11, 16)) + '</span>' : '';
+function fnHead(s) {
+  const ref = drRef(s);
+  return '<div class="when">' + fmt(s.date) + '</div><div class="big" style="font-size:20px;margin:2px 0 2px">' + esc(s.title) + '</div><div class="small mute">' + esc(s.passage) +
+    (ref ? ' · <a href="' + niv(ref) + '" target="_blank">NIV</a>' : '') + '</div>' +
+    '<div class="links"><a href="' + esc(s.link) + '" target="_blank">' + (s.draft ? 'Open draft' : 'Open final') + '</a></div>';
+}
+function fnReview(s) {
+  const f = s.f || {};
+  return '<div class="card"><b>Sermon review notes</b>' + drNote("fr" + s.date, f.review, 9) +
+    '<button class="btn" onclick="fnSaveReview(\'' + s.date + '\')">Save</button> ' + (f.review_at ? '<span class="tiny mute">Saved ' + esc(f.review_at.slice(5, 10).replace("-", "/")) + ' ' + esc(f.review_at.slice(11)) + '</span>' : '') + '</div>';
+}
+async function fnSaveReview(date) { const el = $("#fr" + date); el.dataset.dirty = ""; await fnPost("/api/finals/review", {date, value: el.value}); }
+function fnComments(s) {
+  const c = (s.f || {}).comments, items = (c || {}).items || [];
+  let h = '<div class="card"><div class="row" style="align-items:center"><b class="grow">Comments on the doc</b>' + (c ? fnAt(c.at) : '') + '</div>';
+  if (!FN.comments_ok) h += '<div class="small" style="margin-top:6px">Google needs one new sign-in before the app can read comments. <a href="/auth/google">Sign in</a></div>';
+  if (c && !items.length) h += '<div class="small mute" style="margin-top:6px">No comments on the doc.</div>';
+  items.forEach(x => {
+    h += '<div class="cm' + (x.resolved ? ' res' : '') + '"><div class="small"><b>' + esc(x.author) + '</b>' + (x.resolved ? ' <span class="mute">· resolved</span>' : '') + '</div>' +
+      (x.quoted ? '<div class="qt">' + esc(x.quoted.slice(0, 240)) + '</div>' : '') + '<div>' + nl(x.text) + '</div>' +
+      (x.replies || []).map(r => '<div class="rp"><b>' + esc(r.author) + ':</b> ' + esc(r.text) + '</div>').join("") + '</div>';
+  });
+  return h + fnJob(s, "comments", "Pull comments", "Pull again", !!c) + '</div>';
+}
+function fnSynth(s) {
+  const r = (s.f || {}).synthesis;
+  let h = '<div class="card"><div class="row" style="align-items:center"><b class="grow">Synthesis</b>' + (r ? fnAt(r.at) : '') + '</div>';
+  if (r) h += mdHtml(r.text);
+  else h += '<div class="small mute" style="margin-top:6px">Combines your review notes and the doc comments into the changes to make.</div>';
+  return h + fnJob(s, "synthesis", "Write synthesis", "Write again", !!r) + '</div>';
+}
+function fnAsk(s) {
+  let h = '<div class="card"><b>Ask the commentaries</b><div class="small" style="margin-top:6px"><b>Commentaries:</b> ';
+  h += s.commentaries.length ? s.commentaries.map((c, k) => '<button class="lnk" onclick="fnOpen=\'' + s.date + c.id + '\';render()">' + esc(c.label) + '</button>').join(", ") : '<span class="mute">none yet</span>';
+  h += ' · <button class="lnk" onclick="fnOpen=\'' + s.date + 'new\';render()">Add</button></div>';
+  h += '<div class="small"><b>Resources:</b> ' + (s.resources.length ? s.resources.length + ' from the Drafts tab' : '<span class="mute">none</span>') + '</div>';
+  const open = s.commentaries.find(c => fnOpen === s.date + c.id), adding = fnOpen === s.date + "new";
+  if (open || adding) {
+    const c = open || {id: "", label: "", text: ""};
+    h += '<div style="margin-top:8px"><input id="fcl' + s.date + '" data-keep="1" oninput="this.dataset.dirty=1" class="inp" placeholder="Commentator (e.g. Oswalt)" value="' + esc(c.label) + '">' +
+      '<textarea id="fct' + s.date + '" data-keep="1" oninput="this.dataset.dirty=1" class="inp" rows="10" placeholder="Paste the commentary text">' + esc(c.text) + '</textarea>' +
+      '<button class="btn" onclick="fnSaveComm(\'' + s.date + '\',\'' + c.id + '\')">Save</button> <button class="lnk" onclick="fnOpen=null;render()">Cancel</button>' +
+      (open ? ' <button class="lnk" onclick="fnDelComm(\'' + s.date + '\',\'' + c.id + '\')">Delete</button>' : '') + '</div>';
+  }
+  (s.qa || []).forEach(q => {
+    h += '<div class="qa"><div class="qq">' + esc(q.q) + '</div>';
+    if (q.status === "working") h += '<div class="small q-text" style="margin-top:6px">Working… asked ' + esc(q.at.slice(11)) + '</div>';
+    else if (q.status === "error") h += '<div class="small bad-text" style="margin-top:6px">Didn’t finish: ' + esc(q.error || "") + '</div>';
+    else h += '<div class="aa">' + drAnswer(q.a) + '</div>';
+    if (q.status !== "working") h += '<div class="acts"><span class="grow"></span><button class="lnk" onclick="fnQaDel(\'' + s.date + '\',\'' + q.id + '\')">Delete</button></div>';
+    h += '</div>';
+  });
+  return h + '<textarea id="fask' + s.date + '" data-keep="1" oninput="this.dataset.dirty=1" class="inp" rows="3" placeholder="Ask about this passage"></textarea>' +
+    '<button class="btn" onclick="fnAskSend(\'' + s.date + '\')">Ask</button></div>';
+}
+async function fnSaveComm(date, id) {
+  const lab = $("#fcl" + date), txt = $("#fct" + date);
+  if (!txt.value.trim()) { alert("Paste the commentary text first."); return; }
+  lab.dataset.dirty = ""; txt.dataset.dirty = ""; fnOpen = null;
+  await fnPost("/api/finals/commentary", {date, id, label: lab.value, text: txt.value});
+}
+async function fnDelComm(date, id) { if (confirm("Delete this commentary?")) { fnOpen = null; await fnPost("/api/finals/commentary", {date, id, delete: true}); } }
+async function fnAskSend(date) {
+  const el = $("#fask" + date);
+  if (!el.value.trim()) return;
+  const q = el.value; el.value = ""; el.dataset.dirty = "";
+  await fnPost("/api/finals/ask", {date, question: q});
+}
+async function fnQaDel(date, id) { if (confirm("Delete this question and answer?")) await fnPost("/api/finals/qa", {date, id, delete: true}); }
+function fnEditor(s) {
+  const r = (s.f || {}).editor;
+  let h = '<div class="card"><div class="row" style="align-items:center"><b class="grow">Editor’s read</b>' + (r ? fnAt(r.at) : '') + '</div>';
+  if (r) h += '<div class="small mute" style="margin-top:4px">' + r.words.toLocaleString() + ' words · about ' + r.minutes + ' minutes</div>' + mdHtml(r.text);
+  else h += '<div class="small mute" style="margin-top:6px">Reads the manuscript before turn-in: accuracy, review changes not made yet, structure, clarity, typos.</div>';
+  return h + fnJob(s, "editor", "Read my manuscript", "Read again", !!r) + '</div>';
+}
+function pFinals() {
+  if (!FN) { loadFinals(); return '<p class="mute">Loading…</p>'; }
+  if (FN.error) return '<div class="card">Couldn’t load: ' + esc(FN.error) + '</div>';
+  setTimeout(fnPoll, 0);
+  const date = location.hash.split("/")[1], s = date && FN.sermons.find(z => z.date === date);
+  if (s) {
+    let h = '<div class="noprint" style="margin:0 4px 10px"><a class="lnk" href="#finals">All sermons</a></div>';
+    h += '<div class="card">' + fnHead(s) + '</div>';
+    if (!FN.claude) h += '<div class="card small mute">Needs the Claude API key on the Mac mini.</div>';
+    return h + fnReview(s) + fnComments(s) + fnSynth(s) + fnAsk(s) + fnEditor(s);
+  }
+  if (!FN.sermons.length) return '<div class="card mute">None of your upcoming sermons has a draft linked yet.</div>';
+  return FN.sermons.map(s => {
+    const f = s.f || {}, n = ((f.comments || {}).items || []).length;
+    const marks = [["Review notes", !!(f.review || "").trim()], [n ? n + (n === 1 ? " comment" : " comments") : "Comments", !!f.comments], ["Synthesis", !!f.synthesis], ["Questions", (s.qa || []).length > 0], ["Editor’s read", !!f.editor]];
+    return '<a class="card fnc" href="#finals/' + s.date + '"><div class="row" style="align-items:center"><div class="when grow">' + fmt(s.date) + '</div><span class="pill' + (s.draft ? ' dash' : '') + '">' + (s.draft ? 'Draft' : 'Final') + '</span></div>' +
+      '<div class="big" style="font-size:19px;margin:2px 0">' + esc(s.title) + '</div><div class="small mute">' + esc(s.passage) + '</div>' +
+      '<div class="marks">' + marks.map(m => '<span class="' + (m[1] ? 'on' : '') + '">' + (m[1] ? '✓ ' : '') + esc(m[0]) + '</span>').join("") + '</div></a>';
+  }).join("");
+}
+
+const PAGES = {today: ["This week", pToday], sermons: ["Sermons", pSermons], devotional: ["Devotional", pDevotional], drafts: ["Drafts", pDrafts], finals: ["Finals", pFinals]};
 const OLD = {runway: "sermons", mine: "sermons", sundays: "sermons"};
 // Is the cursor in a text box on the page? Background refreshes hold off while it is.
 function typing() {

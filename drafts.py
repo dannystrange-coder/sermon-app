@@ -88,16 +88,18 @@ def _clean(raw: str) -> str:
     return re.sub(r"^(\d+\.|[-•])\s+", "", t)
 
 
-def doc_series(lines: List[str], today: dt.date) -> List[Dict]:
-    """Series in the doc with an upcoming Danny sermon, with the doc's text. Christmas Eve, Easter and other special
-    Sundays are included once they have a passage (Danny, Dec 10, 2026: he asks questions of the Christmas Eve
-    commentaries too); a CNL with no passage stays out."""
+def doc_series(lines: List[str], today: dt.date, every: bool = False) -> List[Dict]:
+    """Series in the doc with upcoming Danny sermons, with the doc's text.
+    Default (the Drafts tab): his non-special sermons, and only series where at least one of them has no manuscript
+    link yet (Danny, Dec 10, 2026: once the drafts are linked they're done in the Drafts tab and move to Finals).
+    every=True (jobs and questions, also asked from the Finals tab): all his upcoming sermons, linked or not,
+    Christmas Eve and Easter included."""
     doc = preaching.parse(lines, today)
     out = []
     for ser in doc["series"]:
         mine = [s for s in ser["sermons"] if s["danny"] and dt.date.fromisoformat(s["date"]) >= today
-                and (not s["special"] or (s["passage"] or "").strip())]  # a special Sunday once it has a passage
-        if not mine:
+                and (every or not s["special"])]
+        if not mine or (not every and all(s["link"] for s in mine)):
             continue
         out.append({"name": ser["name"], "start": ser["start"],
                     "sermons": [{"date": s["date"], "title": s["title"], "passage": s["passage"], "link": s["link"],
@@ -232,7 +234,7 @@ def start(name: str, date: str, kind: str, lines: List[str], today: dt.date) -> 
 
 def _run(name: str, date: str, kind: str, lines: List[str], today: dt.date) -> None:
     try:
-        ser = next(x for x in doc_series(lines, today) if x["name"] == name)
+        ser = next(x for x in doc_series(lines, today, every=True) if x["name"] == name)
         sermon = next(s for s in ser["sermons"] if s["date"] == date)
         with _lock:
             st = _series(_load(), name)
@@ -283,7 +285,7 @@ def start_arc(name: str, lines: List[str], today: dt.date, force: bool = False) 
 def _run_arc(name: str, lines: List[str], today: dt.date, force: bool = False) -> None:
     try:
         import synopses
-        ser = next(x for x in doc_series(lines, today) if x["name"] == name)
+        ser = next(x for x in doc_series(lines, today, every=True) if x["name"] == name)
         with _lock:
             st = _series(_load(), name)
         rows = []
@@ -530,7 +532,7 @@ def ask(name: str, date: str, question: str, lines: List[str], today: dt.date) -
 
 def _answer(name: str, date: str, qid: str, lines: List[str], today: dt.date) -> None:
     try:
-        ser = next(x for x in doc_series(lines, today) if x["name"] == name)
+        ser = next(x for x in doc_series(lines, today, every=True) if x["name"] == name)
         s = next(z for z in ser["sermons"] if z["date"] == date)
         with _lock:
             st = _series(_load(), name)

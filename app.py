@@ -25,6 +25,12 @@ Endpoints
   POST /api/drafts/run         {"series", "date", "kind": resources|brief|final|onepage|draft|arc (series-level, "force")}  starts a Claude job
   POST /api/drafts/ask         {"series", "date", "question"}  a question about the study brief (answered in the background)
   POST /api/drafts/qa          {"series", "date", "id", "keep": true|false | "delete": true}
+  GET  /api/finals             Finals tab: Danny's upcoming sermons with a manuscript link, review notes, comments, Claude's work
+  POST /api/finals/review      {"date", "value"}  notes from the sermon review meeting
+  POST /api/finals/run         {"date", "kind": comments|synthesis|editor}
+  POST /api/finals/ask         {"date", "question"}  a question for the commentaries and resources (stored with the Drafts tab's)
+  POST /api/finals/qa          {"date", "id", "delete": true}
+  POST /api/finals/commentary  {"date", "id" (empty = new), "label", "text", "delete"}
   GET  /api/status      what the server is doing (no secrets)
   GET  /auth/google     start the Google sign-in (danny@3crosses.church)
   GET  /auth/youtube    second sign-in, as the 3Crosses Church channel (caption downloads)
@@ -61,6 +67,7 @@ import access  # noqa: E402
 import claude_api  # noqa: E402
 import devotional  # noqa: E402
 import drafts  # noqa: E402
+import finals  # noqa: E402
 import publish  # noqa: E402
 import docline  # noqa: E402
 import synopses  # noqa: E402
@@ -529,6 +536,69 @@ def api_drafts_qa(body: Dict = Body(...)) -> JSONResponse:
     drafts.qa_set(name, str(body.get("date", "")), str(body.get("id", "")),
                   keep=None if keep is None else bool(keep), delete=bool(body.get("delete")))
     return _drafts(name)
+
+
+# ---- Finals tab (Danny, Dec 10, 2026): review notes, team comments, synthesis, questions, editor's read ----
+def _finals() -> JSONResponse:
+    return JSONResponse(finals.view(data.cached().get("lines", []), data.now().date()))
+
+
+def _finals_series(date: str) -> str:
+    return finals._find(data.cached().get("lines", []), data.now().date(), date)["series"]
+
+
+@app.get("/api/finals")
+def api_finals() -> JSONResponse:
+    return _finals()
+
+
+@app.post("/api/finals/review")
+def api_finals_review(body: Dict = Body(...)) -> JSONResponse:
+    finals.save_review(str(body.get("date", "")), str(body.get("value", "")))
+    return _finals()
+
+
+@app.post("/api/finals/run")
+def api_finals_run(body: Dict = Body(...)) -> JSONResponse:
+    try:
+        finals.start(str(body.get("date", "")), str(body.get("kind", "")), data.cached().get("lines", []), data.now().date())
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+    return _finals()
+
+
+@app.post("/api/finals/ask")
+def api_finals_ask(body: Dict = Body(...)) -> JSONResponse:
+    if not claude_api.configured():
+        return JSONResponse({"error": "ANTHROPIC_API_KEY isn't set on the Mac mini yet"}, status_code=400)
+    date = str(body.get("date", ""))
+    try:
+        drafts.ask(_finals_series(date), date, str(body.get("question", "")), data.cached().get("lines", []),
+                   data.now().date())
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+    return _finals()
+
+
+@app.post("/api/finals/qa")
+def api_finals_qa(body: Dict = Body(...)) -> JSONResponse:
+    date = str(body.get("date", ""))
+    try:
+        drafts.qa_set(_finals_series(date), date, str(body.get("id", "")), delete=bool(body.get("delete")))
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+    return _finals()
+
+
+@app.post("/api/finals/commentary")
+def api_finals_commentary(body: Dict = Body(...)) -> JSONResponse:
+    date = str(body.get("date", ""))
+    try:
+        drafts.save_commentary(_finals_series(date), date, str(body.get("id", "")), str(body.get("label", "")),
+                               str(body.get("text", "")), delete=bool(body.get("delete")))
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+    return _finals()
 
 
 @app.get("/api/status")

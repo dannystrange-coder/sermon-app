@@ -23,6 +23,7 @@ SCOPES = [
     "https://www.googleapis.com/auth/calendar",          # read prep blocks, free/busy; write Sunday events
     "https://www.googleapis.com/auth/documents",         # read the preaching doc and manuscripts; later, write drafts
     "https://www.googleapis.com/auth/youtube.force-ssl",  # caption downloads (preached sermon archive)
+    "https://www.googleapis.com/auth/drive.readonly",    # comments on his draft docs (Finals tab, Dec 10, 2026)
     "openid", "email",
 ]
 _state = {"value": None, "access": None, "expires": 0.0}
@@ -61,6 +62,15 @@ def youtube_account() -> Optional[str]:
             return json.load(f).get("channel")
     except Exception:
         return None
+
+
+def has_scope(scope: str) -> bool:
+    """Was the main sign-in granted this scope? (A sign-in from before a scope was added wasn't.)"""
+    try:
+        with open(TOKEN) as f:
+            return scope in (json.load(f).get("scopes") or "")
+    except Exception:
+        return False
 
 
 def auth_url(kind: str = "main") -> str:
