@@ -429,7 +429,8 @@ function editSermon(date) {
   const s = date ? D.sundays.find(x => x.date === date) : null;
   const names = D.series_names || [];
   const cur = s ? s.series : (names[names.length - 1] || "");
-  const opts = names.map(n => '<option' + (n === cur ? ' selected' : '') + '>' + esc(n) + '</option>').join("") + '<option value="__new">New series…</option>';
+  const opts = '<option value="Standalone"' + (cur === "Standalone" ? ' selected' : '') + '>Standalone (not in a series)</option>' +
+    names.filter(n => n !== "Standalone").map(n => '<option' + (n === cur ? ' selected' : '') + '>' + esc(n) + '</option>').join("") + '<option value="__new">New series…</option>';
   let b = fld("Date", '<input id="eDate" type="date" class="inp" style="margin:0" value="' + (s ? s.date : nextSunday()) + '">');
   b += fld("Title", '<input id="eTitle" class="inp" style="margin:0" value="' + esc(s ? s.title : "") + '">');
   b += fld("Passage", '<input id="ePassage" class="inp" style="margin:0" value="' + esc(s ? s.passage : "") + '">');

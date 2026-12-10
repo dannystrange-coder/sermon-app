@@ -117,8 +117,10 @@ def series_names(d: Optional[Dict] = None) -> List[str]:
 
 
 def _place(d: Dict, name: str, s: Dict) -> None:
-    """Put a sermon in series `name` (made if new, placed by date)."""
-    g = next((x for x in d["series"] if x["name"] == name), None)
+    """Put a sermon in series `name` (made if new, placed by date). A standalone (Danny, Dec 10, 2026: Easter isn't
+    part of a series) gets its own "Standalone" group in date order; _tidy merges standalones that end up next to
+    each other."""
+    g = None if name == "Standalone" else next((x for x in d["series"] if x["name"] == name), None)
     if not g:
         g = {"name": name, "sermons": []}
         i = 0
@@ -130,7 +132,15 @@ def _place(d: Dict, name: str, s: Dict) -> None:
 
 
 def _tidy(d: Dict) -> None:
-    d["series"] = [g for g in d["series"] if g["sermons"]]
+    out = []
+    for g in d["series"]:
+        if not g["sermons"]:
+            continue
+        if out and g["name"] == "Standalone" and out[-1]["name"] == "Standalone":
+            out[-1]["sermons"] = sorted(out[-1]["sermons"] + g["sermons"], key=lambda x: x["date"])
+            continue
+        out.append(g)
+    d["series"] = out
 
 
 def edit(date: str, fields: Dict) -> Dict:
