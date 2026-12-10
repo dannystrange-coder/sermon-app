@@ -240,7 +240,7 @@ function fillFilters(){
   }
   options($("#fwho"), "All preachers", c.who, F.who);
   options($("#ftag"), "All tags", c.tag, F.tag);
-  options($("#fseries"), "All series", c.series, F.series, (a, b) => (START[b] || "") < (START[a] || "") ? -1 : 1, seriesName);
+  options($("#fseries"), "All series", c.series, F.series, (a, b) => ((START[a] || "") < (START[b] || "") ? -1 : 1) * (view === "up" ? 1 : -1), seriesName);  // by start date: Upcoming soonest first, Archive newest first
   $("#fclear").hidden = !filtering() && !$("#q").value;
 }
 function resultList(list){
