@@ -670,7 +670,7 @@ function publishPage(p, i) {
   const x = p.items[i], sec = (p.sections || {})[secKey(x)] || {};
   let h = '<div class="series" style="margin-top:4px">Publish: ' + esc(x.title) + '</div><div class="card">';
   if (pubBusy) return h + '<p class="mute">Working… this can take 30 seconds.</p></div>';
-  if (!sec.block) return h + '<p class="small">The app drafts the series block for the preaching doc from your notes: big idea, flow line, theme verse, and a short description under each Sunday. You edit it before anything is published.</p><p><button class="btn" onclick="draftBlock(' + i + ')">Draft it</button> <a class="lnk" href="#devotional">Back</a></p></div>';
+  if (!sec.block) return h + '<p class="small">The app drafts the series block from your notes: big idea, flow line, theme verse, and a short description under each Sunday. You edit it before anything is published.</p><p><button class="btn" onclick="draftBlock(' + i + ')">Draft it</button> <a class="lnk" href="#devotional">Back</a></p></div>';
   h += '<p class="small mute">Edit anything. Indented lines go under the Sunday above them. A line starting with #### is the series heading.</p><textarea id="pubblock" class="inp mono" rows="24">' + esc(sec.block) + '</textarea>';
   if (sec.where) h += '<p class="small">Goes in the preaching doc ' + esc(sec.where) + '.' + (sec.removes && sec.removes.length ? ' Removes the placeholder lines: ' + sec.removes.map(esc).join(", ") + '.' : '') + '</p>';
   h += '<p><button class="btn" onclick="doPublish(' + i + ')">' + (D && D.master === "app" ? 'Publish to schedule' : 'Publish to preaching doc') + '</button> <button class="lnk" onclick="draftBlock(' + i + ')">Redraft</button></p>';

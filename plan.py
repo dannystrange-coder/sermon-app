@@ -429,7 +429,7 @@ def alerts(dl: List[Dict], sched: Dict, now: dt.datetime) -> List[Dict]:
         if s["kind"] == "rough" and s["series"] != NEXT_SERIES and s["ok"] and s["finished"] \
                 and dt.datetime.fromisoformat(s["finished"]) <= now:
             what = s["series"] if s["key"] == "rough:" + s["series"] else s["label"][len("Draft: "):]
-            out.append({"level": "warn", "text": "Draft days for %s are done. Add each draft's link with [DRAFT] in the preaching doc." % what,
+            out.append({"level": "warn", "text": "Draft days for %s are done. Add each draft's link on Sermons (Edit, tick Draft)." % what,
                         "link": "#sermons"})
     for s in dl:
         if s.get("review_question"):
