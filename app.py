@@ -88,6 +88,7 @@ async def _require_access(request: Request, call_next):
 def _start() -> None:
     import threading
     threading.Thread(target=data.warmer, name="warmer", daemon=True).start()
+    threading.Thread(target=drafts.mirror_commentaries_once, name="drafts-backfill", daemon=True).start()
     try:
         devotional.seed()
     except Exception as e:

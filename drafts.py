@@ -15,7 +15,8 @@ One series at a time; Danny's sermons in it are keyed by date. Steps:
                    communication strategy in the footer, homiletic goal highlighted where it's woven in
 
 Stored in data/drafts.json on the Mac mini. Every save of Danny's notes rewrites a Google Doc copy
-("<Series>: draft notes") so his notes never live only on the Mac mini (commentaries aren't copied).
+("<Series>: draft notes") so his notes never live only on the Mac mini. Commentaries and passage text are copied too
+(Danny, Dec 10, 2026), so Claude in other chats can read them through the Drive connector.
 Claude work runs in background threads; the page polls while a job is working.
 """
 import datetime as dt
@@ -206,6 +207,7 @@ def save_commentary(name: str, date: str, cid: str, label: str, text: str, delet
                 x["commentaries"].append(c)
             c.update(label=label.strip() or "Commentary", text=text, at=_now())
         _save(d)
+    _mirror_later(name)
 
 
 # ---- Claude jobs ----
@@ -663,12 +665,24 @@ def _u16(s: str) -> int:
     return len(s.encode("utf-16-le")) // 2
 
 
+RAW = "\x01"  # line prefix in parse_md input: copy the line as plain text
+
+
+def _plain(t: str) -> str:
+    return "".join(ch for ch in t if ch == "\t" or ord(ch) >= 32)
+
+
 def parse_md(md: str) -> List[Dict]:
     """Lines -> paragraphs: {"text", "style" (TITLE/HEADING_1..3/NORMAL_TEXT), "bullet" (None/0/1),
     "bold": [(a, b)], "mark": [(a, b)]} with ranges in the cleaned text (UTF-16 units)."""
     out = []
     for raw in md.splitlines():
         if not raw.strip():
+            continue
+        if raw.startswith(RAW):  # pasted text (commentaries): plain paragraph, no markdown
+            text = _plain(raw[len(RAW):].strip())
+            if text:
+                out.append({"text": text, "style": "NORMAL_TEXT", "bullet": None, "bold": [], "mark": []})
             continue
         style, bullet, line = "NORMAL_TEXT", None, raw.rstrip()
         m = re.match(r"^(#{1,3})\s+(.*)$", line.strip())
@@ -767,6 +781,25 @@ def write_doc(doc_id: str, md: str, footer: str = "") -> None:
 
 
 # ---- Google Doc copy of Danny's notes ----
+def mirror_commentaries_once() -> None:
+    """Dec 10, 2026: commentaries started going into the draft notes docs. Rewrite each series' doc once so the
+    commentaries already pasted are in it."""
+    with _lock:
+        d = _load()
+        if d.get("commentaries_mirrored"):
+            return
+        names = [n for n, st in d.get("series", {}).items()
+                 if any(x.get("commentaries") or x.get("passage_text") for x in st.get("sermons", {}).values())]
+    if not (google_api.configured() and google_api.connected()):
+        return
+    if not all([_mirror(n) for n in names]):
+        return
+    with _lock:
+        d = _load()
+        d["commentaries_mirrored"] = _now()
+        _save(d)
+
+
 def _mirror_later(name: str) -> None:
     threading.Thread(target=_mirror, args=(name,), name="drafts-mirror", daemon=True).start()
 
@@ -774,9 +807,9 @@ def _mirror_later(name: str) -> None:
 _mirror_lock = threading.Lock()
 
 
-def _mirror(name: str) -> None:
+def _mirror(name: str) -> bool:
     if not (google_api.configured() and google_api.connected()):
-        return
+        return False
     with _mirror_lock:
         try:
             with _lock:
@@ -790,6 +823,11 @@ def _mirror(name: str) -> None:
             for date in sorted(st["sermons"]):
                 x = st["sermons"][date]
                 lines.append("## " + date)
+                if x.get("passage_text"):
+                    lines += ["### Passage"] + [RAW + l for l in x["passage_text"].splitlines()]
+                for c in x.get("commentaries", []):
+                    lines += ["### Commentary: " + _plain(c.get("label") or "Commentary")]
+                    lines += [RAW + l for l in (c.get("text") or "").splitlines()]
                 for k, label in (("teaching", "Teaching notes"), ("theme", "Theme notes"), ("character", "Character notes"),
                                  ("walkthrough", "Walk-through summary")):
                     if x.get(k):
@@ -813,5 +851,7 @@ def _mirror(name: str) -> None:
                     _series(d, name)["notes_doc"] = doc_id
                     _save(d)
             write_doc(doc_id, md)
+            return True
         except Exception as e:
             print("drafts mirror failed: %s" % e)
+            return False
