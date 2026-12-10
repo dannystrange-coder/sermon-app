@@ -124,6 +124,11 @@ nav a.on{color:var(--accent)}
 .cm{border-top:1px solid var(--line);padding:10px 0;margin-top:8px;font-size:15px}.cm.res{opacity:.6}
 .cm .qt{border-left:3px solid var(--gold);padding:1px 0 1px 8px;margin:4px 0;color:var(--mute);font-style:italic;font-size:14px}
 .cm .rp{margin:4px 0 0 12px;font-size:14px}
+.cm details.qt summary{cursor:pointer;list-style:none}.cm details.qt summary::after{content:" · show paragraph";font-style:normal;font-size:12px;color:var(--accent,var(--mute))}
+.cm details.qt[open] summary::after{content:" · hide"}.cm .para{font-style:normal;color:var(--ink);margin-top:6px;line-height:1.5}.cm .para mark{background:#fde68a;color:inherit;padding:0 2px}
+.csum{background:var(--panel);border-radius:12px;padding:4px 12px;margin-top:10px}
+.lab2{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:14px 0 0}
+.csec{font-weight:700;font-size:14px;margin:12px 0 -2px}
 a.card.fnc{display:block;text-decoration:none;color:var(--ink)}
 .pill.dash{background:transparent;border:1px dashed var(--line)}
 .marks{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.marks span{font-size:12px;padding:3px 8px;border-radius:99px;border:1px solid var(--line);color:var(--mute)}
@@ -1091,7 +1096,7 @@ function fnHead(s) {
   const ref = drRef(s);
   return '<div class="when">' + fmt(s.date) + '</div><div class="big" style="font-size:20px;margin:2px 0 2px">' + esc(s.title) + '</div><div class="small mute">' + esc(s.passage) +
     (ref ? ' · <a href="' + niv(ref) + '" target="_blank">NIV</a>' : '') + '</div>' +
-    '<div class="links"><a href="' + esc(s.link) + '" target="_blank">' + (s.draft ? 'Open draft' : 'Open final') + '</a></div>';
+    '<div class="small" style="margin-top:8px"><b>Manuscript:</b> <a href="' + esc(s.link) + '" target="_blank">' + esc((s.f || {}).doc_title || (s.draft ? 'Open draft' : 'Open final')) + '</a>' + (s.draft ? ' <span class="pill dash">Draft</span>' : '') + '</div>';
 }
 function fnReview(s) {
   const f = s.f || {};
@@ -1104,10 +1109,21 @@ function fnComments(s) {
   let h = '<div class="card"><div class="row" style="align-items:center"><b class="grow">Comments on the doc</b>' + (c ? fnAt(c.at) : '') + '</div>';
   if (!FN.comments_ok) h += '<div class="small" style="margin-top:6px">Google needs one new sign-in before the app can read comments. <a href="/auth/google">Sign in</a></div>';
   if (c && !items.length) h += '<div class="small mute" style="margin-top:6px">No comments on the doc.</div>';
+  if (c && c.summary) h += '<div class="csum">' + mdHtml(c.summary) + '</div>';
+  if (c && c.summary_error) h += '<div class="small bad-text" style="margin-top:6px">Summary didn’t finish: ' + esc(c.summary_error) + '</div>';
+  if (items.length) h += '<div class="lab2">Each comment, in manuscript order</div>';
+  let sec = null;
   items.forEach(x => {
-    h += '<div class="cm' + (x.resolved ? ' res' : '') + '"><div class="small"><b>' + esc(x.author) + '</b>' + (x.resolved ? ' <span class="mute">· resolved</span>' : '') + '</div>' +
-      (x.quoted ? '<div class="qt">' + esc(x.quoted.slice(0, 240)) + '</div>' : '') + '<div>' + nl(x.text) + '</div>' +
-      (x.replies || []).map(r => '<div class="rp"><b>' + esc(r.author) + ':</b> ' + esc(r.text) + '</div>').join("") + '</div>';
+    const xs = x.section || (x.para ? "" : "Other");
+    if (xs !== sec && xs) h += '<div class="csec">' + esc(xs) + '</div>';
+    sec = xs;
+    h += '<div class="cm' + (x.resolved ? ' res' : '') + '"><div class="small"><b>' + esc(x.author) + '</b>' + (x.resolved ? ' <span class="mute">· resolved</span>' : '') + '</div>';
+    if (x.para) {
+      const i = x.para.toLowerCase().indexOf((x.quoted || "").toLowerCase().trim());
+      const para = i >= 0 && x.quoted.trim() ? esc(x.para.slice(0, i)) + '<mark>' + esc(x.para.slice(i, i + x.quoted.trim().length)) + '</mark>' + esc(x.para.slice(i + x.quoted.trim().length)) : esc(x.para);
+      h += '<details class="qt"><summary>' + esc(x.quoted.slice(0, 200)) + '</summary><div class="para">' + para + '</div></details>';
+    } else if (x.quoted) h += '<div class="qt">' + esc(x.quoted.slice(0, 240)) + '</div>';
+    h += '<div>' + nl(x.text) + '</div>' + (x.replies || []).map(r => '<div class="rp"><b>' + esc(r.author) + ':</b> ' + esc(r.text) + '</div>').join("") + '</div>';
   });
   return h + fnJob(s, "comments", "Pull comments", "Pull again", !!c) + '</div>';
 }
@@ -1172,12 +1188,12 @@ function pFinals() {
     let h = '<div class="noprint" style="margin:0 4px 10px"><a class="lnk" href="#finals">All sermons</a></div>';
     h += '<div class="card">' + fnHead(s) + '</div>';
     if (!FN.claude) h += '<div class="card small mute">Needs the Claude API key on the Mac mini.</div>';
-    return h + fnReview(s) + fnComments(s) + fnSynth(s) + fnAsk(s) + fnEditor(s);
+    return h + fnComments(s) + fnReview(s) + fnSynth(s) + fnAsk(s) + fnEditor(s);
   }
   if (!FN.sermons.length) return '<div class="card mute">None of your upcoming sermons has a draft linked yet.</div>';
   return FN.sermons.map(s => {
     const f = s.f || {}, n = ((f.comments || {}).items || []).length;
-    const marks = [["Review notes", !!(f.review || "").trim()], [n ? n + (n === 1 ? " comment" : " comments") : "Comments", !!f.comments], ["Synthesis", !!f.synthesis], ["Questions", (s.qa || []).length > 0], ["Editor’s read", !!f.editor]];
+    const marks = [[n ? n + (n === 1 ? " comment" : " comments") : "Comments", !!f.comments], ["Review notes", !!(f.review || "").trim()], ["Synthesis", !!f.synthesis], ["Questions", (s.qa || []).length > 0], ["Editor’s read", !!f.editor]];
     return '<a class="card fnc" href="#finals/' + s.date + '"><div class="row" style="align-items:center"><div class="when grow">' + fmt(s.date) + '</div><span class="pill' + (s.draft ? ' dash' : '') + '">' + (s.draft ? 'Draft' : 'Final') + '</span></div>' +
       '<div class="big" style="font-size:19px;margin:2px 0">' + esc(s.title) + '</div><div class="small mute">' + esc(s.passage) + '</div>' +
       '<div class="marks">' + marks.map(m => '<span class="' + (m[1] ? 'on' : '') + '">' + (m[1] ? '✓ ' : '') + esc(m[0]) + '</span>').join("") + '</div></a>';

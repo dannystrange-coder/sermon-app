@@ -87,9 +87,55 @@ def doc_id(link: str) -> str:
     return m.group(1)
 
 
-def doc_text(link: str) -> str:
-    lines = preaching.docs_to_lines(google_api.document(doc_id(link)))
+def doc_text(link: str, date: str = "") -> str:
+    doc = google_api.document(doc_id(link))
+    if date:
+        _remember_title(date, doc.get("title", ""))
+    lines = preaching.docs_to_lines(doc)
     return "\n".join(l for l in lines if l.strip())
+
+
+def _remember_title(date: str, title: str) -> None:
+    """The manuscript doc's name, shown on the page so Danny sees which doc the app reads (Dec 10, 2026)."""
+    if not title:
+        return
+    with _lock:
+        d = _load()
+        _x(d, date)["doc_title"] = title
+        _save(d)
+
+
+def _paragraphs(link: str, date: str) -> List[Dict]:
+    """The doc as paragraphs with the heading each sits under: [{section, text}]."""
+    doc = google_api.document(doc_id(link))
+    _remember_title(date, doc.get("title", ""))
+    out, section = [], ""
+    for l in preaching.docs_to_lines(doc):
+        t = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", l).strip()
+        if not t:
+            continue
+        m = re.match(r"^#+\s*(.*)$", t)
+        if m:
+            section = m.group(1).replace("**", "").strip()
+            continue
+        out.append({"section": section, "text": t})
+    return out
+
+
+def _norm(t: str) -> str:
+    return re.sub(r"\s+", " ", (t or "").replace("\u2019", "'").replace("\u201c", '"').replace("\u201d", '"')).strip().lower()
+
+
+def _place(quoted: str, paras: List[Dict]):
+    """Index of the paragraph a comment's highlighted text sits in, or None."""
+    q = _norm(quoted)
+    if not q:
+        return None
+    for probe in (q, q[:60], q[-60:]):
+        for i, p in enumerate(paras):
+            if probe and probe in _norm(p["text"]):
+                return i
+    return None
 
 
 # ---- what the page gets ----
@@ -204,14 +250,56 @@ def _comments(s: Dict) -> Dict:
         token = r.get("nextPageToken")
         if not token:
             break
-    out.sort(key=lambda c: c["at"])
-    return {"items": out}
+    # tie each comment to the paragraph and section it was made on, and put them in manuscript order
+    paras = _paragraphs(s["link"], s["date"])
+    for c in out:
+        i = _place(c["quoted"], paras)
+        c["pos"] = i if i is not None else 10 ** 6
+        if i is not None:
+            c["section"], c["para"] = paras[i]["section"], paras[i]["text"][:1500]
+    out.sort(key=lambda c: (c["pos"], c["at"]))
+    result = {"items": out}
+    if out and claude_api.configured():
+        try:
+            result["summary"] = _comments_summary(s, out)
+        except Exception as e:
+            result["summary_error"] = "%s: %s" % (type(e).__name__, str(e)[:200])
+    return result
+
+
+def _comments_summary(s: Dict, items: List[Dict]) -> str:
+    system = claude_api.DANNY_RULES + """
+
+Task: the sermon review team left comments on Danny's draft. Short comments like "Yes, love it" don't say what they
+mean on their own. For each comment, using the words it was made on and the paragraph around them, say in plain words
+what the person is reacting to and what they're asking for, if anything.
+- Group by manuscript section, in manuscript order (## section name; "Other" for comments not tied to text).
+- One bullet per comment: "Name: what they mean." e.g. "Lauren: likes the Leah story as the opening; no change."
+  Quote at most a few words of the draft to locate it.
+- Then "## What the comments say overall": two to four bullets on the patterns (what several people liked, what
+  several people questioned). Don't decide what Danny should change; that comes after the review meeting.
+- No introduction, no closing summary beyond that section."""
+    parts = []
+    for c in items:
+        t = "%s%s%s: %s" % (c["author"], " (resolved)" if c["resolved"] else "",
+                            " [section: %s]" % c["section"] if c.get("section") else "", c["text"])
+        if c["quoted"]:
+            t += "\n  Commented on: \"%s\"" % c["quoted"][:400]
+        if c.get("para"):
+            t += "\n  Paragraph: %s" % c["para"][:1200]
+        for p in c["replies"]:
+            t += "\n  Reply from %s: %s" % (p["author"], p["text"])
+        parts.append(t)
+    msg = "Sermon: %s, %s, %s\n\nComments, in manuscript order:\n\n%s" % (s["date"], s["title"], s["passage"], "\n\n".join(parts))
+    return claude_api.chat(system, [{"role": "user", "content": msg}], max_tokens=3000, timeout=300)
 
 
 def _comments_text(items: List[Dict]) -> str:
     parts = []
     for c in items:
         t = "%s%s: %s" % (c["author"], " (resolved)" if c["resolved"] else "", c["text"])
+        if c.get("section"):
+            t += "\n  Section: %s" % c["section"]
         if c["quoted"]:
             t += "\n  On the text: \"%s\"" % c["quoted"][:400]
         for p in c["replies"]:
@@ -240,14 +328,15 @@ on the Google Doc into the changes to make for the final draft, checked against 
 - Comments that are only praise or already resolved and done in the draft go under "Already handled or no change"
   in one short line each.
 - Markdown: ## for the groups, - for each change. Plain labels, no introduction, no summary at the end."""
-    msg = "Sermon: %s, %s, %s (series: %s)\n\nHis notes from the review meeting:\n%s\n\nComments on the Google Doc:\n%s\n\nThe draft:\n%s" % (
-        s["date"], s["title"], s["passage"], s["series"], review or "(none)", _comments_text(items) or "(none)",
-        doc_text(s["link"])[:80000])
+    summ = (x.get("comments") or {}).get("summary") or ""
+    msg = "Sermon: %s, %s, %s (series: %s)\n\nHis notes from the review meeting:\n%s\n\nComments on the Google Doc:\n%s\n\nWhat the comments mean (read before the meeting):\n%s\n\nThe draft:\n%s" % (
+        s["date"], s["title"], s["passage"], s["series"], review or "(none)", _comments_text(items) or "(none)", summ or "(none)",
+        doc_text(s["link"], s["date"])[:80000])
     return {"text": claude_api.chat(system, [{"role": "user", "content": msg}], max_tokens=4000, timeout=400)}
 
 
 def _editor(s: Dict) -> Dict:
-    text = doc_text(s["link"])
+    text = doc_text(s["link"], s["date"])
     words = len(text.split())
     with _lock:
         x = dict(_load().get("sermons", {}).get(s["date"], {}))
