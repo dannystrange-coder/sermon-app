@@ -45,13 +45,17 @@ main{max-width:820px;margin:0 auto;padding:18px 16px 60px}
 .s{display:flex;gap:14px;padding:14px 0;border-top:1px solid var(--line)}
 .list .s:first-child{border-top:0}
 .s.past{opacity:.5}
+.s.sp{border-top-color:transparent;border-radius:14px;padding:14px 12px;margin:6px -12px}
+.s.sp + .s{border-top-color:transparent}
+.s.sp-cnl{background:var(--teal-soft)}.s.sp-holiday{background:var(--gold-soft)}.s.sp-special{background:var(--q-soft)}
+.s.sp .tile,.s.sp .pill{background:var(--bg)}
 .s.past:hover{opacity:.85}
 .s.is-final .title{font-weight:700}
 .pill.final{background:var(--teal);color:var(--bg)}
 .pill.draft{background:var(--q-soft);color:var(--q);border:1px dashed var(--q)}
 .links a.btn-final{background:var(--teal);color:var(--bg);padding:3px 12px;border-radius:99px;font-weight:600}
 .links a.draftlink,.ar .lk a.draftlink{color:var(--q)}
-.series.solo .sh{display:none}
+.series.solo h2{font-size:19px;color:var(--mute)}
 .tile{flex:none;width:56px;text-align:center;background:var(--panel);border-radius:12px;padding:6px 2px;line-height:1.15;align-self:flex-start}
 .tile span{display:block;font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
 .tile b{display:block;font-size:20px;font-weight:600;margin:1px 0}
@@ -112,8 +116,6 @@ a.f:hover{text-decoration:underline}
   .series{display:grid;grid-template-columns:minmax(240px,30%) 1fr;gap:0 36px;padding:24px 26px 12px}
   .series .sh{position:sticky;top:120px;align-self:start;padding-bottom:12px}
   .series.solo .sh{display:block}
-  .series.solo{padding-top:14px}
-  .series.solo .sh .dates{margin-top:16px}
   .s{padding:16px 0}
   .list .s:first-child{padding-top:4px}  /* first Sunday lines up with the series title on the left */
   .s .title{font-size:19px}
@@ -149,6 +151,15 @@ function fmt(iso, year){ const d = dd(iso); return MON[d.getMonth()] + " " + d.g
 function range(a, b){ if (a === b) return fmt(a, true); const x = dd(a), y = dd(b);
   return x.getFullYear() === y.getFullYear() ? fmt(a) + " – " + fmt(b, true) : fmt(a, true) + " – " + fmt(b, true); }
 function tile(iso){ const d = dd(iso); return `<div class="tile"><span>${DOW[d.getDay()]}</span><b>${d.getDate()}</b><span>${MON[d.getMonth()]}</span></div>`; }
+// Special Sundays stand out the same way as on Danny's Sermons tab (Dec 10, 2026): Celebrate New Life / a CNL label
+// = teal; Easter, Christmas or a Holiday label = gold; a Special label = blue.
+function specialKind(s){
+  const tg = (s.tags || []).map(t => String(t).toLowerCase());
+  if (/celebrate new life/i.test(s.title) || tg.some(t => t === "cnl" || t === "celebrate new life")) return "cnl";
+  if (/easter|christmas/i.test(s.title) || tg.includes("holiday")) return "holiday";
+  if (tg.includes("special")) return "special";
+  return "";
+}
 function tagPill(t){ return `<span class="pill tag f${/celebrate new life/i.test(t) ? " cnl" : ""}" data-f="tag" data-v="${esc(t)}">${esc(t)}</span>`; }
 function whoPills(s){ return (s.speaker_list || []).map(n => `<span class="pill who f" data-f="who" data-v="${esc(n)}">${esc(n)}</span>`).join(""); }
 function whoLinks(s){ return (s.speaker_list || []).map(n => `<a class="f" data-f="who" data-v="${esc(n)}">${esc(n)}</a>`).join(", "); }
@@ -172,13 +183,14 @@ function sermonRow(s){
     s.link && s.draft ? `<a class="draftlink" href="${esc(s.link)}" target="_blank" rel="noopener">Open draft</a>` : "",
     s.video ? `<a href="${esc(s.video)}" target="_blank" rel="noopener">Watch</a>` : "",
     s.transcript ? `<button onclick="openReader(${s.id})">Transcript</button>` : ""].filter(Boolean).join("");
-  return `<div class="s${past ? " past" : ""}${final && !past ? " is-final" : ""}">${tile(s.date)}<div class="body"><div class="title">${title}</div><div class="meta">${meta}</div>${desc}${links ? `<div class="links">${links}</div>` : ""}</div></div>`;
+  const sp = specialKind(s);
+  return `<div class="s${past ? " past" : ""}${final && !past ? " is-final" : ""}${sp ? " sp sp-" + sp : ""}">${tile(s.date)}<div class="body"><div class="title">${title}</div><div class="meta">${meta}</div>${desc}${links ? `<div class="links">${links}</div>` : ""}</div></div>`;
 }
 
 function upcoming(){
   if (!D.upcoming.length) return `<div class="empty">Nothing scheduled yet.</div>`;
   return D.upcoming.map(g => {
-    if (g.kind === "standalone") return `<div class="series solo"><div class="sh"><div class="dates">Standalone</div></div><div class="list">${g.sermons.map(sermonRow).join("")}</div></div>`;
+    if (g.kind === "standalone") return `<section class="series solo"><div class="sh"><h2>Standalone</h2><div class="dates">${range(g.start, g.end)}${g.sermons.length > 1 ? " · " + g.sermons.length + " Sundays" : ""}</div></div><div class="list">${g.sermons.map(sermonRow).join("")}</div></section>`;
     const intro = g.intro.length ? `<div class="intro${g.intro.length > 2 ? " short" : ""}">${paras(g.intro)}</div>` +
       (g.intro.length > 2 ? `<button class="more" onclick="this.previousElementSibling.classList.toggle('short');this.textContent=this.textContent==='More'?'Less':'More'">More</button>` : "") : "";
     return `<section class="series"><div class="sh"><h2><a class="f" data-f="series" data-v="${esc(g.name)}">${esc(g.name)}</a></h2><div class="dates">${range(g.start, g.end)} · ${g.sermons.length} ${g.sermons.length === 1 ? "Sunday" : "Sundays"}</div>${intro}</div><div class="list">${g.sermons.map(sermonRow).join("")}</div></section>`;

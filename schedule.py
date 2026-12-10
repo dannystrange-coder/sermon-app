@@ -110,6 +110,11 @@ def build(lines: Optional[List[str]] = None, today: Optional[dt.date] = None) ->
         out = {"kind": g["kind"], "name": g["name"], "start": first, "end": last,
                "intro": team_intro(synopses.paras(g["sermons"][0].get("series_intro") or "")) if g["kind"] == "series" else [],
                "sermons": [_sermon(x) for x in g["sermons"]]}
+        # standalones next to each other in Upcoming share one card (Danny, Dec 10, 2026)
+        if current and g["kind"] == "standalone" and upcoming and upcoming[-1]["kind"] == "standalone":
+            upcoming[-1]["sermons"] += out["sermons"]
+            upcoming[-1]["end"] = out["end"]
+            continue
         (upcoming if current else archive).append(out)
     archive.reverse()
     return {"today": today_s, "upcoming": upcoming, "archive": archive, "books": BOOKS,
