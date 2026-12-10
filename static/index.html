@@ -64,8 +64,10 @@ main{max-width:760px;margin:0 auto;padding:16px}
 .series-row{align-items:center;margin:22px 4px 8px}.series-row .series{margin:0}
 .card.holiday{background:light-dark(#f6edd6,#2e2616);border-color:transparent}
 .card.cnl{background:light-dark(#dff0ec,#16292a);border-color:transparent}
+.card.special{background:light-dark(#e3eaf8,#1a2233);border-color:transparent}
 .card.holiday .dates > :not(.bad):not(.ok),.card.holiday .tile,.card.holiday .pill:not(.dk),
-.card.cnl .dates > :not(.bad):not(.ok),.card.cnl .tile,.card.cnl .pill:not(.dk){background:var(--bg)}
+.card.cnl .dates > :not(.bad):not(.ok),.card.cnl .tile,.card.cnl .pill:not(.dk),
+.card.special .dates > :not(.bad):not(.ok),.card.special .tile,.card.special .pill:not(.dk){background:var(--bg)}
 .chip{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:99px;padding:5px 12px;font:inherit;font-size:13px;font-weight:600;white-space:nowrap}.chip.go{background:var(--accent);border-color:var(--accent);color:#fff}
 .inp{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:6px 0}
 textarea.inp{resize:vertical;line-height:1.5}
@@ -81,7 +83,7 @@ textarea.mono{font-size:14px}
 .card.redline{border-color:var(--warn)}
 .dates.four{grid-template-columns:repeat(4,1fr)}.dates div.bad{background:var(--warn-soft);color:var(--warn)}.dates div.bad b{color:var(--warn)}.dates div.ok{background:var(--good-soft);color:var(--good)}.dates div.ok b{color:var(--good)}
 .card.guest{padding:12px 16px}.card.guest .row{align-items:flex-start;gap:12px}.card.guest .tile{background:none;border:1px solid var(--line)}.card.guest .big{color:var(--mute)}
-.card.guest.holiday .tile,.card.guest.cnl .tile{background:var(--bg);border-color:transparent}
+.card.guest.holiday .tile,.card.guest.cnl .tile,.card.guest.special .tile{background:var(--bg);border-color:transparent}
 .card.flush{padding:0;overflow:hidden}
 .big{font-family:"Libre Caslon Text",Georgia,serif;font-size:22px;line-height:1.25;margin:4px 0 8px}
 .when{font-size:13px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--gold)}
@@ -565,7 +567,10 @@ function pSermons() {
   // Celebrate New Life. They stay in the series' flow: no indent, no label, no new series heading.
   let h = connectCard(), ser = null;
   D.sundays.forEach(s => {
-    const kind = /celebrate new life/i.test(s.title) ? "cnl" : /easter|christmas/i.test(s.title) ? "holiday" : "";
+    // Or by label (Danny, Dec 10, 2026: "how do I make a Sunday pop out?"): CNL = teal, Holiday = gold, Special = blue.
+    const tg = (s.tags || []).map(t => String(t).toLowerCase());
+    const kind = /celebrate new life/i.test(s.title) || tg.some(t => t === "cnl" || t === "celebrate new life") ? "cnl" :
+      /easter|christmas/i.test(s.title) || tg.includes("holiday") ? "holiday" : tg.includes("special") ? "special" : "";
     if (kind) {
       h += synBtn((s.danny && days(s.date) >= 0 ? myCard(s, seriesStatus(s.series)) : guestCard(s)).replace('class="card', 'class="card ' + kind), s);
       return;
