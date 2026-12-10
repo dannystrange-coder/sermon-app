@@ -18,6 +18,17 @@ import synopses
 from synopses import clean, doc_extras, _iso  # noqa: F401  (moved to synopses.py)
 
 
+def team_intro(paras):
+    """The team page leaves out planning notes at the end of a series intro (Danny, Dec 9, 2026: hide "Ideas for
+    Prayer in this Series" and the list under it). Everything from a paragraph starting "Ideas for" is dropped."""
+    out = []
+    for p in paras:
+        if p.lower().startswith("ideas for"):
+            break
+        out.append(p)
+    return out
+
+
 def _rows(con: sqlite3.Connection) -> List[Dict]:
     q = """SELECT s.id, s.date, s.title, s.passage, s.part, s.link, s.video, s.description, s.note, s.no_sermon,
                   s.unknown, s.draft, s.checked, s.series_id, r.name AS series, r.start_date, r.end_date, r.intro AS series_intro,
@@ -97,7 +108,7 @@ def build(lines: Optional[List[str]] = None, today: Optional[dt.date] = None) ->
         first = min(x["date"] for x in g["sermons"])
         current = last >= today_s
         out = {"kind": g["kind"], "name": g["name"], "start": first, "end": last,
-               "intro": synopses.paras(g["sermons"][0].get("series_intro") or "") if g["kind"] == "series" else [],
+               "intro": team_intro(synopses.paras(g["sermons"][0].get("series_intro") or "")) if g["kind"] == "series" else [],
                "sermons": [_sermon(x) for x in g["sermons"]]}
         (upcoming if current else archive).append(out)
     archive.reverse()

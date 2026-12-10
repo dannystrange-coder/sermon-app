@@ -215,7 +215,8 @@ def api_dev_sunday(body: Dict = Body(...)) -> JSONResponse:
                                    preacher=e["preacher"] or "?", labels=e["labels"])
                 if r["changed"]:
                     data.refresh()
-                    plan["message"] = "Updated the preaching doc (%s)." % ", ".join(r["changed"])
+                    plan["message"] = ("Updated the schedule (%s)." if upcoming.app_mode() else
+                                       "Updated the preaching doc (%s).") % ", ".join(r["changed"])
                 elif not r["found"]:
                     plan["message"] = "Saved. The preaching doc has no line for this Sunday, so it wasn't changed."
             except Exception as ex:
@@ -242,13 +243,7 @@ def push_line(date: str, title=None, passage=None, preacher=None, labels=None) -
         if labels is not None:
             f["tags"] = labels
         upcoming.edit(date, f)
-        r = {"found": True, "changed": list(f), "doc_error": None}
-        if google_api.connected():
-            try:
-                docline.update(data.DOC_ID, date, title=title, passage=passage, preacher=preacher, labels=labels)
-            except Exception as e:
-                r["doc_error"] = str(e)[:200]
-        return r
+        return {"found": True, "changed": list(f), "doc_error": None}
     return docline.update(data.DOC_ID, date, title=title, passage=passage, preacher=preacher, labels=labels)
 
 
@@ -266,18 +261,9 @@ def api_sermon_edit(body: Dict = Body(...)) -> JSONResponse:
         return bad
     date = str(body.get("date", ""))
     try:
-        before = dict(upcoming.find(upcoming.load(), date)[1] or {})
         s = upcoming.edit(date, body)
     except ValueError as e:
         return JSONResponse({"error": str(e)}, status_code=400)
-    if google_api.connected() and s["date"] == date:  # same date: keep the doc line in step while it exists
-        try:
-            docline.update(data.DOC_ID, date, title=s["title"] if s["title"] != before.get("title") else None,
-                           passage=s["passage"] if s["passage"] != before.get("passage") else None,
-                           preacher=s["preacher"] if s["preacher"] != before.get("preacher") else None,
-                           labels=s["tags"] if s["tags"] != before.get("tags") else None)
-        except Exception:
-            pass
     if "preacher" in body:
         devotional.set_preacher_by_date(s["date"], str(body["preacher"] or "?"))
     data.refresh()
@@ -372,12 +358,12 @@ def api_synopsis(body: Dict = Body(...)) -> JSONResponse:
     old = synopses.get(kind, key)
     msg = "Saved."
     try:
-        upcoming = kind == "series" or key >= dt.date.today().isoformat()
-        if upcoming and not google_api.connected():
+        upcoming_one = (kind == "series" or key >= dt.date.today().isoformat()) and not upcoming.app_mode()
+        if upcoming_one and not google_api.connected():
             synopses.put(kind, key, paras, doc_text=old)
             msg = "Saved here. Not signed in to Google, so the preaching doc wasn't updated."
         else:
-            if upcoming:
+            if upcoming_one:
                 if docline.write_synopsis(data.DOC_ID, kind, key, paras):
                     msg = "Saved and updated the preaching doc."
                 else:
@@ -434,7 +420,8 @@ def api_dev_draft(body: Dict = Body(...)) -> JSONResponse:
     try:
         plan = devotional.get_plan(name)
         block = publish.draft(plan, title)
-        where = publish.preview(data.DOC_ID, plan, title) if google_api.connected() else {"where": "", "removes": []}
+        where = (publish.preview(data.DOC_ID, plan, title) if google_api.connected() and not upcoming.app_mode()
+                 else {"where": "", "removes": []})
         devotional.set_section(name, title, "ready", {"block": block, "where": where["where"], "removes": where["removes"]})
     except Exception as e:
         return JSONResponse({"error": "%s: %s" % (type(e).__name__, str(e)[:300])}, status_code=500)
@@ -452,11 +439,6 @@ def api_dev_publish(body: Dict = Body(...)) -> JSONResponse:
                                  ", ".join(publish._date_text(x) for x in missing))
             upcoming.insert_block(block)
             res = {"where": "app", "removed": []}
-            if google_api.connected():
-                try:
-                    res = publish.publish(data.DOC_ID, devotional.get_plan(name), title, block)
-                except Exception:
-                    pass
             devotional.set_section(name, title, "published", {"block": block, "where": res["where"], "removes": res["removed"]})
             data.refresh()
         except ValueError as e:

@@ -98,6 +98,10 @@ def _iso(line: str) -> Optional[str]:
         return None
 
 
+PLACEHOLDER_RE = re.compile(r"^(January|February|March|April|May|June|July|August|September|October|November|December|"
+                            r"Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+\d{1,2}\b", re.I)
+
+
 def doc_extras(lines: List[str]) -> Dict:
     """From the doc's UPCOMING part: {"series": {name: [paragraphs]}, "sermons": {date: [paragraphs]}}."""
     series: Dict[str, List[str]] = {}
@@ -120,6 +124,9 @@ def doc_extras(lines: List[str]) -> Dict:
             continue
         txt = clean(re.sub(r"^\s*(?:[-*]|\d+\.)\s+", "• " if re.match(r"^\s*[-*]\s", raw) else "", raw))
         if not txt or txt in ("•",):
+            continue
+        if not raw.startswith(" ") and (PLACEHOLDER_RE.match(txt) or txt.lower().startswith("new series")):
+            cur_date, before_first = None, False  # a placeholder date line or "New Series: Mark?" ends the Sunday above
             continue
         if before_first and cur_series:
             series[cur_series].append(txt)

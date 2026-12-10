@@ -455,7 +455,7 @@ function masterRow() {
 }
 function switchMaster(mode) {
   const text = mode === "app"
-    ? "The app takes the doc as it is right now and stops reading it. Edits anyone makes in the doc after this won't show up in the app. Your changes in the app to preachers, titles, passages, labels, intros and descriptions still go into the doc while it's there. Adding, moving or removing Sundays happens only in the app."
+    ? "The app takes the doc as it is right now and stops reading and writing it. From then on the schedule lives in the app, and the team sees it at preaching.dannystrange.com. Edits anyone makes in the doc after this won't show up anywhere."
     : "The app goes back to reading the preaching doc. Anything you changed only in the app (Sundays added, moved or removed, links, Draft) is replaced by what the doc says.";
   sheet(mode === "app" ? "Make the app the master copy?" : "Go back to the doc?", "", '<p style="margin:6px 0 14px;line-height:1.5">' + text + '</p><div class="row" style="gap:8px;justify-content:flex-end"><button class="lnk" onclick="closeSheet(this)">Cancel</button><button class="btn" id="msGo">' + (mode === "app" ? "Make the app the master" : "Go back to the doc") + '</button></div>');
   $("#msGo").onclick = async () => { try { D = await api("/api/master", {mode}); document.querySelectorAll(".sheet-bg").forEach(x => x.remove()); render(); } catch (e) { alert(e.message); } };
@@ -673,7 +673,7 @@ function publishPage(p, i) {
   if (!sec.block) return h + '<p class="small">The app drafts the series block for the preaching doc from your notes: big idea, flow line, theme verse, and a short description under each Sunday. You edit it before anything is published.</p><p><button class="btn" onclick="draftBlock(' + i + ')">Draft it</button> <a class="lnk" href="#devotional">Back</a></p></div>';
   h += '<p class="small mute">Edit anything. Indented lines go under the Sunday above them. A line starting with #### is the series heading.</p><textarea id="pubblock" class="inp mono" rows="24">' + esc(sec.block) + '</textarea>';
   if (sec.where) h += '<p class="small">Goes in the preaching doc ' + esc(sec.where) + '.' + (sec.removes && sec.removes.length ? ' Removes the placeholder lines: ' + sec.removes.map(esc).join(", ") + '.' : '') + '</p>';
-  h += '<p><button class="btn" onclick="doPublish(' + i + ')">Publish to preaching doc</button> <button class="lnk" onclick="draftBlock(' + i + ')">Redraft</button></p>';
+  h += '<p><button class="btn" onclick="doPublish(' + i + ')">' + (D && D.master === "app" ? 'Publish to schedule' : 'Publish to preaching doc') + '</button> <button class="lnk" onclick="draftBlock(' + i + ')">Redraft</button></p>';
   h += '<p class="small"><button class="lnk" onclick="backToPlanning(' + i + ')">Not ready: back to planning</button></p></div>';
   return h;
 }
