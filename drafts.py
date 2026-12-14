@@ -59,6 +59,15 @@ def _save(d: Dict) -> None:
     os.replace(tmp, STORE)
 
 
+def rough_draft_url(date: str) -> str:
+    """The rough draft Google Doc the Drafts tab made for this Sunday, if any."""
+    for ser in _load().get("series", {}).values():
+        u = ((ser.get("sermons", {}).get(date) or {}).get("draft") or {}).get("url")
+        if u:
+            return u
+    return ""
+
+
 def _now() -> str:
     return dt.datetime.now().isoformat(timespec="minutes")
 

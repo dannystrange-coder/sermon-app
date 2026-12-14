@@ -250,35 +250,6 @@ def guest_reminders(doc: Dict, review_days, posts: Optional[List[Dict]], today: 
     return out
 
 
-# ---- drafts not finished (Danny, Dec 14, 2026) ----
-# "I didn't finish the drafts, so you're going to need to find new times for me to finish these drafts."
-# Danny taps Drafts not finished on a batch whose draft days are past and says how much more time he needs;
-# the planner then finds that many more days before the drafts are due (plan.schedule, catchup). Kept in
-# data/unfinished.json {"rough:<series>": {"at": iso, "days": n}} until the drafts are linked.
-UNFINISHED = os.path.join(DATA, "unfinished.json")
-
-
-def unfinished_drafts() -> Dict:
-    try:
-        with open(UNFINISHED) as f:
-            return json.load(f)
-    except Exception:
-        return {}
-
-
-def mark_unfinished(key: str, days: float) -> None:
-    if not key.startswith("rough:"):
-        raise ValueError("not a draft batch")
-    x = unfinished_drafts()
-    if days > 0:
-        x[key] = {"at": now().isoformat(timespec="minutes"), "days": float(days)}
-    else:
-        x.pop(key, None)
-    os.makedirs(DATA, exist_ok=True)
-    with open(UNFINISHED, "w") as f:
-        json.dump(x, f, indent=1)
-
-
 # ---- upload my draft to the sermon review team (Danny, Dec 3, 2026) ----
 # Once the review before his sermon's is over and his draft is written (link with [DRAFT]), This week shows
 # "Upload draft to sermon review team" with a button that copies a message (title, passage, link) and opens
@@ -348,7 +319,7 @@ def build() -> Dict:
     review_days = set(c["reviews"]) if c.get("reviews") is not None else None
     dl = plan.deadlines(doc, n.date(), review_days)
     tl = plan.tasks(dl, n)
-    sched = plan.plan_schedule(tl, c.get("blocks", []), n, unfinished_drafts())
+    sched = plan.plan_schedule(tl, c.get("blocks", []), n)
     nx = plan.next_series(doc, n)
     if nx:
         plan.cover_next(sched, nx, n)

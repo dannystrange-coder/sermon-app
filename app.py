@@ -162,13 +162,32 @@ def api_add_block(body: Dict = Body(...)) -> JSONResponse:
     return api_data()
 
 
-@app.post("/api/drafts_unfinished")
-def api_drafts_unfinished(body: Dict = Body(...)) -> JSONResponse:
-    """Danny, Dec 14, 2026: drafts not finished, find more time. {key: "rough:<series>", days: 0.5|1|2; 0 = undo}"""
-    try:
-        data.mark_unfinished(str(body.get("key", "")), float(body.get("days", 0)))
-    except ValueError as e:
-        return JSONResponse({"error": str(e)}, status_code=400)
+@app.post("/api/mark_done")
+def api_mark_done(body: Dict = Body(...)) -> JSONResponse:
+    """Danny, Dec 14, 2026: work isn't done until he says so; marking it done reruns the plan.
+    {date, what: "draft"|"final", link?}. Draft done = the Sunday gets its draft link (the one given, the one it
+    has, or the rough draft doc the Drafts tab made) with Draft ticked. Final done = Draft unticked."""
+    bad = _app_only()
+    if bad:
+        return bad
+    date, what = str(body.get("date", "")), str(body.get("what", ""))
+    _, s = upcoming.find(upcoming.load(), date)
+    if not s:
+        return JSONResponse({"error": "No Sunday on %s." % date}, status_code=400)
+    link = str(body.get("link") or "").strip() or s.get("link") or ""
+    if what == "draft":
+        if not link:
+            link = drafts.rough_draft_url(date)
+        if not link:
+            return JSONResponse({"error": "need_link"}, status_code=400)
+        upcoming.edit(date, {"link": link, "draft": True})
+    elif what == "final":
+        if not link:
+            return JSONResponse({"error": "need_link"}, status_code=400)
+        upcoming.edit(date, {"link": link, "draft": False})
+    else:
+        return JSONResponse({"error": "what must be draft or final"}, status_code=400)
+    data.refresh()
     try:
         data.sync_calendar()
     except Exception:
