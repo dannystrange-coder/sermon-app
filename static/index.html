@@ -307,6 +307,13 @@ function doneRow(date, what) {
   if (!done) return doneBtn({date}, what);
   return '<span class="small" style="color:var(--ok,#2e7d4f)">✓ ' + (what === "draft" ? "Draft done" : "Final done") + '</span> · <button class="lnk" onclick="confirmUndo(\'' + date + '\', \'' + what + '\')">Undo</button>';
 }
+// Draft done sits at the end of the drafts process (Danny, Dec 14, 2026: "Move the completed button to the end of the
+// drafts process. Right now it's up top."): after the steps on the Drafts home, and under the Rough drafts step.
+function drDoneCard(ser) {
+  if (D.master !== "app") return "";
+  return '<div class="phase"><span class="pn">✓</span>Done</div><div class="card"><b>Mark drafts done</b>' + ser.sermons.map(s =>
+    '<div class="row" style="align-items:center;gap:8px;margin-top:8px"><span class="grow small">' + short(s.date) + ' · ' + esc(s.title) + '</span><span>' + doneRow(s.date, "draft") + '</span></div>').join("") + '</div>';
+}
 function confirmUndo(date, what) {
   const s = (D.mine || []).find(x => x.date === date) || {};
   const rec = (D.undo || {})[date] === what;
@@ -1103,8 +1110,6 @@ function pDrafts() {
     if (DR.series_list.length > 1) h += '<div class="row" style="gap:6px;flex-wrap:wrap;margin:0 0 12px">' + DR.series_list.map((x, k) => '<button class="chip' + (x.name === ser.name ? ' go' : '') + '" onclick="drPick(DR.series_list[' + k + '].name)">' + esc(x.name) + '</button>').join("") + '</div>';
     h += '<div class="row" style="margin:4px 4px 10px"><div class="series grow" style="margin:0">' + esc(ser.name) + '</div><span class="small mute">' + ser.sermons.map(s => short(s.date)).join(" · ") + '</span></div>';
     if (!DR.claude) h += '<div class="card small mute">Needs the Claude API key on the Mac mini.</div>';
-    if (D.master === "app") h += '<div class="card"><b>Drafts</b>' + ser.sermons.map(s =>
-      '<div class="row" style="align-items:center;gap:8px;margin-top:8px"><span class="grow small">' + short(s.date) + ' · ' + esc(s.title) + '</span><span>' + doneRow(s.date, "draft") + '</span></div>').join("") + '</div>';
     h += '<div class="card"><b>Ask a question</b><div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">' + ser.sermons.map(s => {
       const n = (drX(s.date).qa || []).length;
       return '<a class="chip" href="#drafts/ask/' + s.date + '">' + short(s.date) + ' · ' + esc(s.title) + (n ? ' <span class="mute">(' + n + ')</span>' : '') + '</a>'; }).join("") + '</div></div>';
@@ -1115,6 +1120,7 @@ function pDrafts() {
       h += '<div class="card"><div class="steps">' + sts.map(st => { const v = drStepState(st);
         return '<a href="#drafts/' + st.k + '"><span class="n' + (v === "Done" ? ' ok' : '') + '">' + (v === "Done" ? "✓" : sts.indexOf(st) + 1) + '</span><span class="grow">' + st.t + '</span>' + (dots(st) || '<span class="small mute">Whole series</span>') + '</a>'; }).join("") + '</div></div>';
     });
+    h += drDoneCard(ser);
     h += '<p class="tiny mute" style="margin:0 4px 8px">Dots: ' + ser.sermons.map(s => short(s.date)).join(", ") + '</p>';
     if ((DR.store || {}).notes_doc) h += '<p class="tiny mute" style="margin:0 4px">Your notes are copied to the Google Doc <a href="https://docs.google.com/document/d/' + esc(DR.store.notes_doc) + '/edit" target="_blank">' + esc(ser.name) + ': draft notes</a>.</p>';
     return h;
@@ -1124,7 +1130,7 @@ function pDrafts() {
   h += '<div class="row" style="margin:0 4px 12px;align-items:center"><h2 class="grow" style="margin:0">' + st.t + '</h2>' +
     (st.job && ser.sermons.length > 1 && !drWorking() ? '<button class="chip" onclick="drRunAll(\'' + st.job + '\')">' + (st.job === "draft" ? "Make all" : "Run for all") + '</button>' : '') + '</div>';
   if (st.k === "commentaries") ser.sermons.forEach(s => h += drCommentaries(s));
-  else if (st.job) ser.sermons.forEach(s => h += drJobCard(st, s));
+  else if (st.job) { ser.sermons.forEach(s => h += drJobCard(st, s)); if (st.k === "draft") h += drDoneCard(ser); }
   else if (st.note) ser.sermons.forEach(s => h += drNoteCard(st, s));
   else if (st.series) {
     h += '<div class="card small"><b>Sundays</b><div class="list" style="margin-top:6px">' + ser.all.map(a => '<div class="' + (a.danny ? '' : 'mute') + '">' + short(a.date) + ' · ' + esc(a.title) + ' <span class="mute">' + esc(a.passage) + (a.danny ? '' : ' · ' + esc(a.preacher)) + '</span></div>').join("") + '</div></div>';
