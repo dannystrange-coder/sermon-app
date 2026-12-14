@@ -620,42 +620,39 @@ leave nothing invented about Danny's life."""
     return {"data": _json_out(text)}
 
 
-BEATS = """Introduction: Status Quo, Inciting Incident, Predicament, Lock-In
-Scripture Reading (just the reference; Danny pastes the text)
-Main Body, first half: First Obstacle, Raising the Stakes, First Culmination, Midpoint
-Main Body, second half: Bad Guys, Crisis, Gospel Key, Eureka, Act Three Break
-Conclusion: Twist, Moral, Transformed Hero, Resolution"""
-
-
 def _draft_text(ser: Dict, s: Dict, st: Dict) -> str:
+    """Danny, Dec 14, 2026: "I'm the one who writes the sermons. You're just facilitating ... I gave you a walkthrough of
+    the text. Your job is to just move that onto a Google Doc, flesh it out a little bit with some of the commentary
+    information that would be helpful at each point ... I do not need you to structure it ... I don't need you to decide
+    what's Acts 1, 2, and 3, status quo, midpoint." So: his walkthrough, in his order and words, with commentary notes."""
+    x = st["sermons"].get(s["date"], {})
+    walk = (x.get("walkthrough") or "").strip()
+    if not walk:
+        raise ValueError("Write your walkthrough first (the Initial draft step).")
     system = claude_api.DANNY_RULES + """
 
-Task: write Danny's rough draft for this sermon as a bulleted outline, in the layout of his manuscript docs. This is a
-rough outline to work from, not a manuscript: short bullets in plain language, mostly his own words from his notes.
-Use exactly this markdown:
-## Introduction
-### **Status Quo**: short label
-- bullet
-  - sub-bullet (two spaces)
-(then Inciting Incident, Predicament, Lock-In the same way)
-## Scripture Reading
-- the reference only
-## Main Body
-(First half: First Obstacle, Raising the Stakes, First Culmination, Midpoint. Second half: Bad Guys, Crisis, Gospel Key,
-Eureka, Act Three Break. Each as ### **Beat**: short label, with bullets.)
-## Conclusion
-(Twist, Moral, Transformed Hero, Resolution, the same way.)
-
-Under each beat give 2 to 5 bullets: what he covers in the text, where the theme statement surfaces, and where the
-primary character (listener) is in that moment. The Moral is his theme statement. The Gospel Key is the redemptive truth
-within the passage itself that gets us out of the crisis with God's help, earned by the tension before it. The conclusion
-fulfills; it adds nothing new. Act 1 and Act 4 mirror each other. Where a personal story of his belongs, write
-[DANNY: story about ...]. Never invent his stories.
-Work the series homiletic goal into the outline at the places it fits, and wrap each of those bullets' text in == == so
-it can be highlighted (e.g. - ==Land the main point as a portable sentence here.==). Use == == only for that.
-No title lines; start at ## Introduction. Nothing after the Resolution bullets."""
-    msg = _sermon_context(ser, s, st) + "\n\n" + _notes_context(ser, s, st)
-    return claude_api.chat(system, [{"role": "user", "content": msg}], max_tokens=5000, timeout=600)
+Task: put Danny's walkthrough of the text into a Google Doc he can open and pick up right where he left off. Danny writes
+the sermon. You don't.
+- Keep his walkthrough in his order and in his words. Each point he makes is a bullet in his words, cleaned up only where
+  dictation garbled it (punctuation, obvious mis-hearings). Don't reword, reorder, merge, cut or add points. Don't add an
+  introduction, conclusion, transitions, illustrations, applications or headings he didn't give. If he used his own
+  section labels, keep them exactly as he wrote them.
+- Under a point, add sub-bullets only where something from his commentaries, his study brief, his resources or his
+  answered questions helps with what he is saying there: the fact, the explanation, the word study or a short quote,
+  with the source named at the start (for example "Waltke: ..."). One or two lines each. Leave a point without
+  sub-bullets if nothing helps.
+- Where he raises a question in the walkthrough, add a sub-bullet starting "Answer:" from his sources, naming them; if
+  they don't answer it, say so in that sub-bullet.
+- Never invent his stories, quotes, page numbers or positions.
+- No story structure: no acts, beats or labels like Status Quo, Midpoint, Crisis or Resolution. No highlighting.
+Markdown only: "- " for his points, two-space indented "- " for the notes under them, "### label" for a section label he
+wrote himself. Nothing before the first point and nothing after the last."""
+    qa = [q for q in x.get("qa", []) if q.get("a") and q.get("status") == "done"]
+    msg = (_sermon_context(ser, s, st, commentaries=True) + _resources_text(x) +
+           ("\n\nStudy brief:\n" + brief_md(x["brief"]) if x.get("brief") else "") +
+           ("\n\nHis questions and the answers:\n" + "\n\n".join("Q: %s\nA: %s" % (q["q"], q["a"]) for q in qa) if qa else "") +
+           "\n\nDanny's walkthrough (the draft is this, in this order):\n" + walk)
+    return claude_api.chat(system, [{"role": "user", "content": msg}], max_tokens=6000, timeout=600)
 
 
 def _long_date(iso: str) -> str:
@@ -671,7 +668,7 @@ def _draft(ser: Dict, s: Dict, st: Dict) -> Dict:
     old = (x.get("draft") or {}).get("doc_id")
     doc_id = old or google_api.post("https://docs.googleapis.com/v1/documents",
                                     {"title": "Rough draft: %s" % title_line})["documentId"]
-    write_doc(doc_id, md, footer=("Communication: " + st["comm"].strip()) if st.get("comm", "").strip() else "")
+    write_doc(doc_id, md)
     return {"doc_id": doc_id, "url": "https://docs.google.com/document/d/%s/edit" % doc_id, "text": md}
 
 
@@ -777,6 +774,12 @@ def write_doc(doc_id: str, md: str, footer: str = "") -> None:
     if end > 2:
         google_api.post(url, {"requests": [{"deleteContentRange": {"range": {"startIndex": 1, "endIndex": end - 1}}}]})
     google_api.post(url, {"requests": doc_requests(parse_md(md))})
+    fid0 = (doc.get("documentStyle") or {}).get("defaultFooterId")
+    if not footer and fid0:  # rough drafts no longer carry a footer (Dec 14, 2026); remove an old one on Remake
+        try:
+            google_api.post(url, {"requests": [{"deleteFooter": {"footerId": fid0}}]})
+        except Exception:
+            pass
     if footer:
         doc = google_api.document(doc_id)
         fid = (doc.get("documentStyle") or {}).get("defaultFooterId")
