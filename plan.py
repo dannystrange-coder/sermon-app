@@ -91,8 +91,8 @@ def review_of(s: Dict, review_days: Optional[Set[str]], answers: Optional[Dict[s
         return {"date": None, "question": None, "answer": "none"}
     if a:
         return {"date": a, "question": None, "answer": a}
-    if is_christmas_eve(s):  # Danny, Dec 8, 2026: no sermon review for Christmas Eve
-        return {"date": None, "question": None}
+    if is_christmas_eve(s):  # Danny, Dec 14, 2026: decided each year (some years a Monday afternoon), so ask
+        return {"date": None, "question": "Is there a sermon review for Christmas Eve this year?", "ask": None}
     if day.weekday() != 6:
         return {"date": None, "question": "%s is on a %s. Is there a sermon review for it?" % (
             s["title"], day.strftime("%A")), "ask": expected_review(day).isoformat()}

@@ -261,7 +261,9 @@ function alertsHtml(levels) {
 // Answer a review question in the app (Danny, Dec 14, 2026: "there's no way to answer that question on the app").
 function reviewBtns(date, ask) {
   const b = (label, val) => '<button class="btn" style="margin:8px 8px 0 0;padding:6px 12px;font-size:14px" onclick="answerReview(\'' + date + '\', \'' + val + '\')">' + label + '</button>';
-  return '<div>' + b("No review", "none") + (ask ? b("Yes, " + fmt(ask), ask) : "") + '</div>';
+  return '<div>' + b("No review", "none") + (ask ? b("Yes, " + fmt(ask), ask) : "") +
+    '<label class="small" style="display:inline-flex;align-items:center;gap:6px;margin-top:8px">' + (ask ? 'Another day' : 'Yes, on') +
+    ' <input type="date" onchange="this.value && answerReview(\'' + date + '\', this.value)" style="font:inherit;padding:4px 6px;border-radius:8px;border:1px solid var(--line)"></label></div>';
 }
 async function answerReview(date, review) {
   try { D = await api("/api/review_answer", {date, review}); render(); } catch (e) { alert("Couldn't save: " + e.message); }
