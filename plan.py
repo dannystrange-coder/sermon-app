@@ -108,12 +108,6 @@ def deadlines(doc: Dict, today: dt.date, review_days: Optional[Set[str]],
     """Every Danny sermon from today on, with its stage, review and dates."""
     out = []
     starts = {x["name"]: d(x["start"]) for x in doc["series"]}
-    # Drafts are due 2 weeks before Danny's first sermon in the series, not the series start (Danny, Dec 14, 2026:
-    # A Praying Life opens Dec 27 with Ryan, so his drafts showed as due Dec 13 and got no prep time).
-    first_mine: Dict[str, dt.date] = {}
-    for s in doc["sermons"]:
-        if s["danny"]:
-            first_mine[s["series"]] = min(first_mine.get(s["series"], d(s["date"])), d(s["date"]))
     for s in doc["sermons"]:
         day = d(s["date"])
         if day < today or not s["danny"]:
@@ -122,7 +116,7 @@ def deadlines(doc: Dict, today: dt.date, review_days: Optional[Set[str]],
         rv = review_of(s, review_days, answers)
         st = stage_of(s, today)
         out.append(dict(s, stage=st, stage_label=STAGE_LABEL[st], series_start=start.isoformat(),
-                        rough_due=(first_mine.get(s["series"], start) - dt.timedelta(days=14)).isoformat(), review=rv["date"],
+                        rough_due=(start - dt.timedelta(days=14)).isoformat(), review=rv["date"],
                         review_question=rv["question"], review_ask=rv.get("ask"), review_answer=rv.get("answer"),
                         turn_in=turn_in(day, s["title"], is_christmas_eve(s)).isoformat()))
     return out
