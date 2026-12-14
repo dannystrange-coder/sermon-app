@@ -279,24 +279,33 @@ async function answerReview(date, review) {
   try { D = await api("/api/review_answer", {date, review}); render(); } catch (e) { alert("Couldn't save: " + e.message); }
 }
 
-// Done buttons (Danny, Dec 14, 2026: nothing is finished until he says so; marking it done reruns the plan).
+// Done buttons (Danny, Dec 14, 2026): only on the sermon's card on Sermons. Tapping opens a confirmation with
+// the Google Doc link it will use (editable); after it's done the card shows "Draft done · Undo" (Danny: an
+// accidental tap "just disappeared forever").
 function doneBtn(s, what) {
-  return '<button class="btn" style="margin:8px 8px 0 0;padding:6px 12px;font-size:14px" onclick="markDone(\'' + s.date + '\', \'' + what + '\')">' +
+  return '<button class="btn" style="margin:8px 8px 0 0;padding:6px 12px;font-size:14px" onclick="confirmDone(\'' + s.date + '\', \'' + what + '\')">' +
     (what === "draft" ? "Draft done" : "Final done") + '</button>';
 }
-function doneBtns(ids) {
-  return ids.map(sermonById).filter(Boolean).filter(m => m.stage !== "final").map(m =>
-    '<div class="row" style="align-items:center;gap:8px"><span class="small grow">' + esc(m.title) + '</span>' + doneBtn(m, m.stage === "not_started" ? "draft" : "final") + '</div>').join("");
+async function confirmDone(date, what) {
+  const s = (D.mine || []).find(x => x.date === date) || {};
+  let info = {link: ""};
+  try { info = await (await fetch("/api/done_link?date=" + date)).json(); } catch (e) {}
+  const title = what === "draft" ? "Mark the draft done?" : "Mark the final done?";
+  const note = what === "final" ? "" : info.from === "rough" ? '<div class="small mute" style="margin-top:6px">This is the rough draft the Drafts tab made. Paste a different link if you wrote it somewhere else.</div>' :
+    !info.link ? '<div class="small mute" style="margin-top:6px">Paste the link to the Google Doc.</div>' : "";
+  const link = info.link || info.rough || "";
+  sheet(title, esc(s.title || "") + " · " + short(date),
+    '<div class="small" style="margin-bottom:4px">Google Doc</div><input id="mdLink" class="inp" style="margin:0" value="' + esc(link) + '" placeholder="https://docs.google.com/document/d/...">' + note +
+    '<div class="row" style="margin-top:14px;gap:8px"><span class="grow"></span><button class="lnk" onclick="this.closest(\'.sheet-bg\').remove()">Cancel</button>' +
+    '<button class="btn" onclick="markDone(\'' + date + '\', \'' + what + '\', $(\'#mdLink\').value)">' + (what === "draft" ? "Draft done" : "Final done") + '</button></div>');
 }
 async function markDone(date, what, link) {
-  try { D = await api("/api/mark_done", {date, what, link: link || ""}); document.querySelectorAll(".sheet-bg").forEach(x => x.remove()); render(); }
-  catch (e) {
-    if (/need_link/.test(e.message)) {
-      sheet(what === "draft" ? "Draft done" : "Final done", "Paste the link to the Google Doc.",
-        '<input id="mdLink" class="inp" style="margin:0" placeholder="https://docs.google.com/document/d/...">' +
-        '<div class="row" style="margin-top:12px"><span class="grow"></span><button class="btn" onclick="markDone(\'' + date + '\', \'' + what + '\', $(\'#mdLink\').value)">Save</button></div>');
-    } else alert("Couldn't save: " + e.message);
-  }
+  if (!(link || "").trim()) { alert("Paste the Google Doc link first."); return; }
+  try { D = await api("/api/mark_done", {date, what, link}); document.querySelectorAll(".sheet-bg").forEach(x => x.remove()); render(); }
+  catch (e) { alert("Couldn't save: " + e.message); }
+}
+async function undoDone(date) {
+  try { D = await api("/api/undo_done", {date}); render(); } catch (e) { alert("Couldn't undo: " + e.message); }
 }
 
 function connectCard() {
@@ -340,7 +349,6 @@ function blockRow(g, big) {
   let x = '<div class="brow' + (g.buffer && !g.task ? ' isbuffer' : '') + (g.short_block ? ' isred' : '') + '">' + tileDate(g.start, g.end) + '<div class="grow">' + workHtml(g, big);
   if ((g.buffers || []).length) x += '<div class="small mute">Buffer if you need it: ' + g.buffers.map(fmt).join(", ") + '</div>';
   if (big && ss.length === 1) x += sermonLinks(ss[0]);
-  if (big && g.task && D.master === "app") x += doneBtns(g.sermon_ids || []);
   if (g.short_block) x += '<div class="small bad-text">Not enough time in this block. Extend it to 6 hours.</div>';
   return x + '</div></div>';
 }
@@ -432,6 +440,8 @@ function myCard(s, sv) {
     h += '<div class="dates four">' + rough + review + fn + ti + '</div>';
     if (m.review_question) h += '<div class="small q-text">' + esc(m.review_question) + '</div>' + reviewBtns(s.date, m.review_ask);
     else if (m.review_answer) h += '<div class="small mute">' + (m.review_answer === "none" ? "No sermon review" : "Review " + fmt(m.review_answer)) + ' · <button class="lnk" onclick="answerReview(\'' + s.date + '\', \'\')">Change</button></div>';
+    const u = (D.undo || {})[s.date];
+    if (u && D.master === "app") h += '<div class="small mute" style="margin-top:8px">' + (u === "draft" ? "Draft done" : "Final done") + ' · <button class="lnk" onclick="undoDone(\'' + s.date + '\')">Undo</button></div>';
     if (D.master === "app" && !finalDone) h += '<div>' + doneBtn(s, draftDone ? "final" : "draft") + '</div>';
     if (drf && !drf.ok) h += addButtons(drf);
     if (fin && !fin.ok) h += addButtons(fin);

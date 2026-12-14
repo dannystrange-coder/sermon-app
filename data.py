@@ -250,6 +250,30 @@ def guest_reminders(doc: Dict, review_days, posts: Optional[List[Dict]], today: 
     return out
 
 
+# ---- undo for Draft done / Final done (Danny, Dec 14, 2026) ----
+UNDO = os.path.join(DATA, "done_undo.json")
+
+
+def undo_info() -> Dict:
+    """{date: {link, draft, what}}: how a Sunday was before its last Draft done / Final done."""
+    try:
+        with open(UNDO) as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def save_undo(date: str, prev: Optional[Dict]) -> None:
+    x = undo_info()
+    if prev is None:
+        x.pop(date, None)
+    else:
+        x[date] = prev
+    os.makedirs(DATA, exist_ok=True)
+    with open(UNDO, "w") as f:
+        json.dump(x, f, indent=1)
+
+
 # ---- new due dates for past-due work (Danny, Dec 14, 2026: "I have to tell you the due date") ----
 NEW_DUES = os.path.join(DATA, "new_dues.json")
 
@@ -384,7 +408,7 @@ def build() -> Dict:
             sundays.append(dict(s, who=people.first_name(s["preacher"]),
                                 stage=plan.stage_of(s, n.date()) if s["danny"] else None))
     return {"now": n.isoformat(timespec="minutes"), "source": c.get("source"), "fetched": c.get("fetched"),
-            "sundays": sundays, "mine": dl, "series": plan.series_view(doc, dl, sched),
+            "sundays": sundays, "mine": dl, "undo": {k: v.get("what") for k, v in undo_info().items()}, "series": plan.series_view(doc, dl, sched),
             "blocks": sched["blocks"], "alerts": plan.alerts(dl, sched, n),
             "week": plan.week_view(sched, dl, guests, n), "guests": guests,
             "uploads": review_uploads(dl, n.date()),

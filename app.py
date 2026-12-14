@@ -206,24 +206,50 @@ def api_mark_done(body: Dict = Body(...)) -> JSONResponse:
     if not s:
         return JSONResponse({"error": "No Sunday on %s." % date}, status_code=400)
     link = str(body.get("link") or "").strip() or s.get("link") or ""
-    if what == "draft":
-        if not link:
-            link = drafts.rough_draft_url(date)
-        if not link:
-            return JSONResponse({"error": "need_link"}, status_code=400)
-        upcoming.edit(date, {"link": link, "draft": True})
-    elif what == "final":
-        if not link:
-            return JSONResponse({"error": "need_link"}, status_code=400)
-        upcoming.edit(date, {"link": link, "draft": False})
-    else:
+    if what == "draft" and not link:
+        link = drafts.rough_draft_url(date)
+    if what not in ("draft", "final"):
         return JSONResponse({"error": "what must be draft or final"}, status_code=400)
+    if not link:
+        return JSONResponse({"error": "need_link"}, status_code=400)
+    # Undo (Danny, Dec 14, 2026: an accidental tap "just disappeared forever"): keep how it was before.
+    data.save_undo(date, {"link": s.get("link") or "", "draft": bool(s.get("draft")), "what": what})
+    upcoming.edit(date, {"link": link, "draft": what == "draft"})
     data.refresh()
     try:
         data.sync_calendar()
     except Exception:
         pass
     return api_data()
+
+
+@app.post("/api/undo_done")
+def api_undo_done(body: Dict = Body(...)) -> JSONResponse:
+    """Put a Sunday's link and Draft mark back to how they were before Draft done / Final done."""
+    bad = _app_only()
+    if bad:
+        return bad
+    date = str(body.get("date", ""))
+    prev = data.undo_info().get(date)
+    if not prev:
+        return JSONResponse({"error": "Nothing to undo."}, status_code=400)
+    upcoming.edit(date, {"link": prev["link"], "draft": prev["draft"]})
+    data.save_undo(date, None)
+    data.refresh()
+    try:
+        data.sync_calendar()
+    except Exception:
+        pass
+    return api_data()
+
+
+@app.get("/api/done_link")
+def api_done_link(date: str) -> JSONResponse:
+    """The link Draft done / Final done would use: the Sunday's own link, else the Drafts tab's rough draft doc."""
+    _, s = upcoming.find(upcoming.load(), date)
+    link = (s or {}).get("link") or ""
+    return JSONResponse({"link": link, "from": "sunday" if link else ("rough" if drafts.rough_draft_url(date) else ""),
+                         "rough": drafts.rough_draft_url(date)})
 
 
 @app.post("/api/review_post")
