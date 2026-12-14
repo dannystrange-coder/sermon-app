@@ -151,7 +151,7 @@ def parse(lines: List[str], today: Optional[dt.date] = None) -> Dict:
                 series.append(cur)
             s["series"] = cur["name"]
             special = any(k in s["title"].lower() for k in ("celebrate new life", "standalone", "easter", "christmas")) or \
-                any(t.upper().startswith("CNL") for t in s["tags"])
+                any(t.upper().startswith("CNL") for t in s["tags"]) or s["date"][5:] == "12-24"
             s["special"] = special
             s["id"] = s["date"] + "-" + re.sub(r"[^a-z0-9]+", "-", s["title"].lower()).strip("-")[:40]
             cur["sermons"].append(s)

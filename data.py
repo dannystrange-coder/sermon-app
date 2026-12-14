@@ -250,6 +250,31 @@ def guest_reminders(doc: Dict, review_days, posts: Optional[List[Dict]], today: 
     return out
 
 
+# ---- answers to review questions (Danny, Dec 14, 2026) ----
+REVIEW_ANSWERS = os.path.join(DATA, "review_answers.json")
+
+
+def review_answers() -> Dict[str, str]:
+    """{sermon date: "none" or the review date}: Danny's answers to "Is there a sermon review?" in the app."""
+    try:
+        with open(REVIEW_ANSWERS) as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def answer_review(date: str, review: str) -> None:
+    """review = "none", a date (YYYY-MM-DD), or "" to clear the answer."""
+    x = review_answers()
+    if review:
+        x[date] = review
+    else:
+        x.pop(date, None)
+    os.makedirs(DATA, exist_ok=True)
+    with open(REVIEW_ANSWERS, "w") as f:
+        json.dump(x, f, indent=1)
+
+
 # ---- upload my draft to the sermon review team (Danny, Dec 3, 2026) ----
 # Once the review before his sermon's is over and his draft is written (link with [DRAFT]), This week shows
 # "Upload draft to sermon review team" with a button that copies a message (title, passage, link) and opens
@@ -317,7 +342,7 @@ def build() -> Dict:
     n = now()
     doc = preaching.parse(c["lines"], n.date())
     review_days = set(c["reviews"]) if c.get("reviews") is not None else None
-    dl = plan.deadlines(doc, n.date(), review_days)
+    dl = plan.deadlines(doc, n.date(), review_days, review_answers())
     tl = plan.tasks(dl, n)
     sched = plan.plan_schedule(tl, c.get("blocks", []), n)
     nx = plan.next_series(doc, n)

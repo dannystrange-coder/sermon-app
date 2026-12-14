@@ -254,9 +254,19 @@ function sermonLinks(s) {
 }
 
 function alertsHtml(levels) {
-  return (D.alerts || []).filter(a => levels.includes(a.level)).map(a =>
+  return (D.alerts || []).filter(a => levels.includes(a.level)).map(a => a.sermon ?
+    '<div class="banner ' + a.level + '">' + esc(a.text) + reviewBtns(a.sermon, a.ask) + '</div>' :
     '<a class="banner ' + a.level + '" href="' + a.link + '">' + esc(a.text) + '</a>').join("");
 }
+// Answer a review question in the app (Danny, Dec 14, 2026: "there's no way to answer that question on the app").
+function reviewBtns(date, ask) {
+  const b = (label, val) => '<button class="btn" style="margin:8px 8px 0 0;padding:6px 12px;font-size:14px" onclick="answerReview(\'' + date + '\', \'' + val + '\')">' + label + '</button>';
+  return '<div>' + b("No review", "none") + (ask ? b("Yes, " + fmt(ask), ask) : "") + '</div>';
+}
+async function answerReview(date, review) {
+  try { D = await api("/api/review_answer", {date, review}); render(); } catch (e) { alert("Couldn't save: " + e.message); }
+}
+
 // Done buttons (Danny, Dec 14, 2026: nothing is finished until he says so; marking it done reruns the plan).
 function doneBtn(s, what) {
   return '<button class="btn" style="margin:8px 8px 0 0;padding:6px 12px;font-size:14px" onclick="markDone(\'' + s.date + '\', \'' + what + '\')">' +
@@ -402,13 +412,14 @@ function myCard(s, sv) {
     const rough = draftDone ? cell("Draft", "Done", "ok") :
       days(m.rough_due) < today ? cell("Draft", "Late", "bad") :
       (m.rough_blocks || []).length ? cell("Draft", span(m.rough_blocks), m.rough_ok ? "" : "bad") : cell("Draft", "Not set", "bad");
-    const review = !m.review ? cell("Review", "Decide", "bad") : days(m.review) < today ? cell("Review", short(m.review), "ok") : cell("Review", short(m.review));
+    const review = m.review_answer === "none" ? cell("Review", "None", "ok") : !m.review ? cell("Review", "Decide", "bad") : days(m.review) < today ? cell("Review", short(m.review), "ok") : cell("Review", short(m.review));
     const fn = finalDone ? cell("Final", "Done", "ok") :
       days(m.turn_in) < today ? cell("Final", "Late", "bad") :
       (m.final_blocks || []).length ? cell("Final", short(m.final_blocks[0]), (!m.final_ok || m.final_buffer) ? "bad" : "") : cell("Final", "Not set", "bad");
     const ti = finalDone ? cell("Turn in", "Done", "ok") : days(m.turn_in) <= today ? cell("Turn in", short(m.turn_in), "bad") : cell("Turn in", short(m.turn_in));
     h += '<div class="dates four">' + rough + review + fn + ti + '</div>';
-    if (m.review_question) h += '<div class="small q-text">' + esc(m.review_question) + '</div>';
+    if (m.review_question) h += '<div class="small q-text">' + esc(m.review_question) + '</div>' + reviewBtns(s.date, m.review_ask);
+    else if (m.review_answer) h += '<div class="small mute">' + (m.review_answer === "none" ? "No sermon review" : "Review " + fmt(m.review_answer)) + ' · <button class="lnk" onclick="answerReview(\'' + s.date + '\', \'\')">Change</button></div>';
     if (D.master === "app" && !finalDone) h += '<div>' + doneBtn(s, draftDone ? "final" : "draft") + '</div>';
     if (drf && !drf.ok) h += addButtons(drf);
     if (fin && !fin.ok) h += addButtons(fin);

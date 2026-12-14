@@ -39,6 +39,7 @@ Endpoints
 """
 import datetime as dt
 import os
+import re
 from typing import Dict, Optional
 
 
@@ -159,6 +160,21 @@ def api_add_block(body: Dict = Body(...)) -> JSONResponse:
         data.add_block(str(body.get("date", "")))
     except Exception as e:
         return JSONResponse({"error": "%s: %s" % (type(e).__name__, str(e)[:200])}, status_code=500)
+    return api_data()
+
+
+@app.post("/api/review_answer")
+def api_review_answer(body: Dict = Body(...)) -> JSONResponse:
+    """Danny, Dec 14, 2026: answer "Is there a sermon review?" in the app. {date, review: "none" | YYYY-MM-DD | ""}"""
+    date, review = str(body.get("date", "")), str(body.get("review", ""))
+    if not re.match(r"^\d{4}-\d{2}-\d{2}$", date) or not (review in ("", "none") or re.match(r"^\d{4}-\d{2}-\d{2}$", review)):
+        return JSONResponse({"error": "bad date"}, status_code=400)
+    data.answer_review(date, review)
+    data.refresh()
+    try:
+        data.sync_calendar()
+    except Exception:
+        pass
     return api_data()
 
 

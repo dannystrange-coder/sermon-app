@@ -52,10 +52,18 @@ def expected_review(day: dt.date) -> dt.date:
     return x
 
 
-def turn_in(day: dt.date, title: str = "") -> dt.datetime:
+def is_christmas_eve(s: Dict) -> bool:
+    """Dec 24, or "Christmas Eve" in the title or a label (Danny, Dec 14, 2026: his Christmas Eve sermon is titled
+    "The Long Awaited Jesus", and the app kept asking whether it had a sermon review)."""
+    x = d(s["date"]) if isinstance(s.get("date"), str) else s.get("date")
+    words = (s.get("title") or "") + " " + " ".join(s.get("tags") or [])
+    return (x is not None and x.month == 12 and x.day == 24) or "christmas eve" in words.lower()
+
+
+def turn_in(day: dt.date, title: str = "", christmas_eve: bool = False) -> dt.datetime:
     """Sunday sermons: noon the Thursday before. Christmas Eve (Danny, Nov 30, 2026: no graphics, so it can
     run late): end of the day before. Other non-Sunday sermons: noon three days before."""
-    if "christmas eve" in title.lower():
+    if christmas_eve or "christmas eve" in title.lower():
         return dt.datetime.combine(day - dt.timedelta(days=1), dt.time(17, 0))
     if day.weekday() != 6:
         return dt.datetime.combine(day - dt.timedelta(days=3), dt.time(12, 0))
@@ -73,22 +81,30 @@ def stage_of(s: Dict, today: dt.date) -> str:
     return "rough" if s.get("draft") else "final"
 
 
-def review_of(s: Dict, review_days: Optional[Set[str]]) -> Dict:
-    """-> {"date": iso or None, "question": text or None}. review_days None = calendar not read (use the rule)."""
+def review_of(s: Dict, review_days: Optional[Set[str]], answers: Optional[Dict[str, str]] = None) -> Dict:
+    """-> {"date": iso or None, "question": text or None, "ask": Wednesday to offer}. review_days None = calendar
+    not read (use the rule). answers = Danny's answers to review questions in the app ({sermon date: "none" or
+    the review date}, data/review_answers.json; Danny, Dec 14, 2026: "there's no way to answer that question")."""
     day = d(s["date"])
-    if "christmas eve" in s["title"].lower():  # Danny, Dec 8, 2026: no sermon review for Christmas Eve
+    a = (answers or {}).get(s["date"])
+    if a == "none":
+        return {"date": None, "question": None, "answer": "none"}
+    if a:
+        return {"date": a, "question": None, "answer": a}
+    if is_christmas_eve(s):  # Danny, Dec 8, 2026: no sermon review for Christmas Eve
         return {"date": None, "question": None}
     if day.weekday() != 6:
         return {"date": None, "question": "%s is on a %s. Is there a sermon review for it?" % (
-            s["title"], day.strftime("%A"))}
+            s["title"], day.strftime("%A")), "ask": expected_review(day).isoformat()}
     rv = expected_review(day)
     if review_days is not None and rv.isoformat() not in review_days:
         return {"date": None, "question": "No Sermon Review meeting on the calendar for %s %d (the review for %s). Is there one?" % (
-            rv.strftime("%b"), rv.day, s["title"])}
+            rv.strftime("%b"), rv.day, s["title"]), "ask": rv.isoformat()}
     return {"date": rv.isoformat(), "question": None}
 
 
-def deadlines(doc: Dict, today: dt.date, review_days: Optional[Set[str]]) -> List[Dict]:
+def deadlines(doc: Dict, today: dt.date, review_days: Optional[Set[str]],
+              answers: Optional[Dict[str, str]] = None) -> List[Dict]:
     """Every Danny sermon from today on, with its stage, review and dates."""
     out = []
     starts = {x["name"]: d(x["start"]) for x in doc["series"]}
@@ -97,11 +113,12 @@ def deadlines(doc: Dict, today: dt.date, review_days: Optional[Set[str]]) -> Lis
         if day < today or not s["danny"]:
             continue
         start = starts.get(s["series"], day)
-        rv = review_of(s, review_days)
+        rv = review_of(s, review_days, answers)
         st = stage_of(s, today)
         out.append(dict(s, stage=st, stage_label=STAGE_LABEL[st], series_start=start.isoformat(),
                         rough_due=(start - dt.timedelta(days=14)).isoformat(), review=rv["date"],
-                        review_question=rv["question"], turn_in=turn_in(day, s["title"]).isoformat()))
+                        review_question=rv["question"], review_ask=rv.get("ask"), review_answer=rv.get("answer"),
+                        turn_in=turn_in(day, s["title"], is_christmas_eve(s)).isoformat()))
     return out
 
 
@@ -459,7 +476,8 @@ def alerts(dl: List[Dict], sched: Dict, now: dt.datetime) -> List[Dict]:
             out.append({"level": "warn", "text": "%s marked done yet, so the plan moved: %s." % (what, days), "link": "#sermons"})
     for s in dl:
         if s.get("review_question"):
-            out.append({"level": "question", "text": s["review_question"], "link": "#sermons"})
+            out.append({"level": "question", "text": s["review_question"], "link": "#sermons",
+                        "sermon": s["date"], "ask": s.get("review_ask")})
     return out
 
 
