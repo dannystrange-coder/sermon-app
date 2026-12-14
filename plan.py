@@ -132,7 +132,7 @@ def cal_title(word: str, s: Dict) -> str:
     return "%s: %s %d \u2013 %s" % (word, x.strftime("%b"), x.day, s["title"])
 
 
-def tasks(dl: List[Dict], now: dt.datetime) -> List[Dict]:
+def tasks(dl: List[Dict], now: dt.datetime, new_dues: Optional[Dict[str, str]] = None) -> List[Dict]:
     """Work still to do: rough-draft batches per series, and one final draft per sermon."""
     out = []
     by_series: Dict[str, List[Dict]] = {}
@@ -152,21 +152,20 @@ def tasks(dl: List[Dict], now: dt.datetime) -> List[Dict]:
                     "label": "Drafts (%d sermon%s)" % (n, "" if n == 1 else "s"), "cal": "Drafts: " + name,
                     "hours": days * DAY_HOURS, "days": days, "start": _rough_start(d(ss[0]["rough_due"]), now),
                     "due": dt.datetime.combine(d(ss[0]["rough_due"]), dt.time(17, 0)), "after": None})
-    # Past due and not done (Danny, Dec 14, 2026: "the app needs to recognize what to do if I haven't finished
-    # something and the due date is passed"): the drafts still have to be written, so they keep the original due
-    # date for the alert, get a new deadline of the day before the series' first review (or 4 days before the
-    # first sermon), and go first into the next open blocks (behind()).
-    by_id = {s["id"]: s for s in dl}
+    # Past due and not done (Danny, Dec 14, 2026: "I didn't get it done by the due date. So now I have to decide
+    # what I'm going to do. You can't just create arbitrarily a due date. I have to tell you the due date."): the
+    # app asks him for a new due date (new_dues, data/new_dues.json) and plans nothing for it until he answers.
     for t in out:
         if t["kind"] != "rough" or t["due"] >= now:
             continue
-        ss = [by_id[i] for i in t["sermons"] if i in by_id]
-        reviews = sorted(d(s["review"]) for s in ss if s.get("review"))
-        first_day = min(d(s["date"]) for s in ss)
-        new = reviews[0] - dt.timedelta(days=1) if reviews else first_day - dt.timedelta(days=4)
         t["overdue"] = t["due"].date().isoformat()
-        t["due"] = max(dt.datetime.combine(new, dt.time(17, 0)), now + dt.timedelta(hours=1))
-        t["start"] = now - dt.timedelta(hours=12)
+        nd = (new_dues or {}).get(t["key"])
+        if nd and d(nd) >= now.date():
+            t["due"] = dt.datetime.combine(d(nd), dt.time(17, 0))
+            t["start"] = now - dt.timedelta(hours=12)
+            t["new_due"] = nd
+        else:
+            t["ask_due"] = True
     for s in dl:
         if s["stage"] not in ("not_started", "rough"):
             continue
@@ -242,7 +241,7 @@ def behind(task_list: List[Dict], blocks: List[Dict], now: dt.datetime) -> Set[s
     till I say they're finished?"). A task whose prep block has passed and still isn't marked done (no draft
     link, or the final still ticked Draft) is behind: the time already spent doesn't count, it needs its full
     time again, it goes first, and it may use short blocks without asking to extend them."""
-    out = {t["key"] for t in task_list if t.get("overdue")}
+    out = {t["key"] for t in task_list if t.get("new_due")}
     for b in blocks:
         if dt.datetime.fromisoformat(b["end"]) < now and _hours(b) >= MIN_BLOCK_HOURS:
             t = _past_task(b, task_list)
@@ -320,7 +319,8 @@ def schedule(task_list: List[Dict], blocks: List[Dict], now: dt.datetime,
                        "uses_buffer": any(x["buffer"] for x in used[t["key"]]),
                        "blocks": [x["start"] for x in used[t["key"]] if not x.get("past")],
                        "past_blocks": [x["start"] for x in used[t["key"]] if x.get("past")],
-                       "series_start": t.get("series_start"), "behind": t["key"] in catchup, "overdue": t.get("overdue")})
+                       "series_start": t.get("series_start"), "behind": t["key"] in catchup, "overdue": t.get("overdue"),
+                       "ask_due": t.get("ask_due"), "new_due": t.get("new_due")})
     status.sort(key=lambda x: x["due"])
     return {"blocks": assigned, "status": status}
 
@@ -448,7 +448,7 @@ def alerts(dl: List[Dict], sched: Dict, now: dt.datetime) -> List[Dict]:
     short = [s for s in sched["status"] if not s["ok"]]
     by_id = {s["id"]: s for s in dl}
     for s in short:  # each series' drafts by name (Danny, Nov 30, 2026)
-        if s["kind"] != "rough":
+        if s["kind"] != "rough" or s.get("overdue"):
             continue
         due = d(s["due"])
         n = len(s["sermons"])
@@ -480,12 +480,17 @@ def alerts(dl: List[Dict], sched: Dict, now: dt.datetime) -> List[Dict]:
             out.append({"level": "warn", "text": "%s needs the %g-hour block on %s %d. Extend it to 6 hours." % (
                 b["label"], b["hours"], bd.strftime("%a %b"), bd.day), "link": "#sermons"})
     for s in sched["status"]:  # behind and given new time (Danny, Dec 14, 2026)
-        if s.get("overdue") and s["blocks"]:
-            what = ("The %s drafts were" % s["series"]) if s["key"] == "rough:" + s["series"] else ("The draft for %s was" % s["label"][len("Draft: "):])
-            days = ", ".join("%s %s" % (d(x).strftime("%a"), _md(d(x))) for x in s["blocks"])
-            out.append({"level": "warn" if s["ok"] else "urgent", "link": "#sermons",
-                        "text": "%s due %s %s. New plan: %s." % (what, d(s["overdue"]).strftime("%a"), _md(d(s["overdue"])), days)
-                        + ("" if s["ok"] else " That's not enough time yet.")})
+        if s.get("overdue"):
+            what = ("The %s drafts" % s["series"]) if s["key"] == "rough:" + s["series"] else ("The draft for %s" % s["label"][len("Draft: "):])
+            od = d(s["overdue"])
+            if s.get("ask_due"):
+                out.append({"level": "urgent", "link": "#sermons", "due_key": s["key"],
+                            "text": "%s were due %s %s and aren't done. When will you have them done?" % (what, od.strftime("%a"), _md(od))})
+            else:
+                days = ", ".join("%s %s" % (d(x).strftime("%a"), _md(d(x))) for x in s["blocks"]) or "no prep blocks yet"
+                nd = d(s["new_due"])
+                out.append({"level": "warn" if s["ok"] else "urgent", "link": "#sermons", "due_key": s["key"], "due_set": s["new_due"],
+                            "text": "%s: new due date %s %s. Prep: %s." % (what, nd.strftime("%a"), _md(nd), days)})
         elif s.get("behind") and s["ok"] and s["blocks"]:
             if s["kind"] == "final":
                 what = "The final for %s isn't" % ((by_id.get(s["sermons"][0]) or {}).get("title") or s["label"])

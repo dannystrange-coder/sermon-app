@@ -250,6 +250,30 @@ def guest_reminders(doc: Dict, review_days, posts: Optional[List[Dict]], today: 
     return out
 
 
+# ---- new due dates for past-due work (Danny, Dec 14, 2026: "I have to tell you the due date") ----
+NEW_DUES = os.path.join(DATA, "new_dues.json")
+
+
+def new_dues() -> Dict[str, str]:
+    """{task key ("rough:<series>"): YYYY-MM-DD}: the due date Danny set after the first one passed."""
+    try:
+        with open(NEW_DUES) as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def set_new_due(key: str, date: str) -> None:
+    x = new_dues()
+    if date:
+        x[key] = date
+    else:
+        x.pop(key, None)
+    os.makedirs(DATA, exist_ok=True)
+    with open(NEW_DUES, "w") as f:
+        json.dump(x, f, indent=1)
+
+
 # ---- answers to review questions (Danny, Dec 14, 2026) ----
 REVIEW_ANSWERS = os.path.join(DATA, "review_answers.json")
 
@@ -343,7 +367,7 @@ def build() -> Dict:
     doc = preaching.parse(c["lines"], n.date())
     review_days = set(c["reviews"]) if c.get("reviews") is not None else None
     dl = plan.deadlines(doc, n.date(), review_days, review_answers())
-    tl = plan.tasks(dl, n)
+    tl = plan.tasks(dl, n, new_dues())
     sched = plan.plan_schedule(tl, c.get("blocks", []), n)
     nx = plan.next_series(doc, n)
     if nx:

@@ -254,10 +254,20 @@ function sermonLinks(s) {
 }
 
 function alertsHtml(levels) {
-  return (D.alerts || []).filter(a => levels.includes(a.level)).map(a => a.sermon ?
+  return (D.alerts || []).filter(a => levels.includes(a.level)).map(a => a.due_key ?
+    '<div class="banner ' + a.level + '">' + esc(a.text) + dueBox(a.due_key, a.due_set) + '</div>' : a.sermon ?
     '<div class="banner ' + a.level + '">' + esc(a.text) + reviewBtns(a.sermon, a.ask) + '</div>' :
     '<a class="banner ' + a.level + '" href="' + a.link + '">' + esc(a.text) + '</a>').join("");
 }
+// Past-due work: Danny sets the new due date (Danny, Dec 14, 2026: "I have to tell you the due date").
+function dueBox(key, set) {
+  return '<div><label class="small" style="display:inline-flex;align-items:center;gap:6px;margin-top:8px">' + (set ? 'Change due date' : 'New due date') +
+    ' <input type="date" value="' + (set || '') + '" onchange="this.value && setDue(' + esc(JSON.stringify(key)) + ', this.value)" style="font:inherit;padding:4px 6px;border-radius:8px;border:1px solid var(--line)"></label></div>';
+}
+async function setDue(key, date) {
+  try { D = await api("/api/new_due", {key, date}); render(); } catch (e) { alert("Couldn't save: " + e.message); }
+}
+
 // Answer a review question in the app (Danny, Dec 14, 2026: "there's no way to answer that question on the app").
 function reviewBtns(date, ask) {
   const b = (label, val) => '<button class="btn" style="margin:8px 8px 0 0;padding:6px 12px;font-size:14px" onclick="answerReview(\'' + date + '\', \'' + val + '\')">' + label + '</button>';

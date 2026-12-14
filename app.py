@@ -163,6 +163,21 @@ def api_add_block(body: Dict = Body(...)) -> JSONResponse:
     return api_data()
 
 
+@app.post("/api/new_due")
+def api_new_due(body: Dict = Body(...)) -> JSONResponse:
+    """Danny, Dec 14, 2026: past-due work gets the due date he sets. {key: "rough:<series>", date: YYYY-MM-DD | ""}"""
+    key, date = str(body.get("key", "")), str(body.get("date", ""))
+    if not key.startswith("rough:") or not (date == "" or re.match(r"^\d{4}-\d{2}-\d{2}$", date)):
+        return JSONResponse({"error": "bad request"}, status_code=400)
+    data.set_new_due(key, date)
+    data.refresh()
+    try:
+        data.sync_calendar()
+    except Exception:
+        pass
+    return api_data()
+
+
 @app.post("/api/review_answer")
 def api_review_answer(body: Dict = Body(...)) -> JSONResponse:
     """Danny, Dec 14, 2026: answer "Is there a sermon review?" in the app. {date, review: "none" | YYYY-MM-DD | ""}"""
