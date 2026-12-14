@@ -299,13 +299,31 @@ async function confirmDone(date, what) {
     '<div class="row" style="margin-top:14px;gap:8px"><span class="grow"></span><button class="lnk" onclick="this.closest(\'.sheet-bg\').remove()">Cancel</button>' +
     '<button class="btn" onclick="markDone(\'' + date + '\', \'' + what + '\', $(\'#mdLink\').value)">' + (what === "draft" ? "Draft done" : "Final done") + '</button></div>');
 }
+// Drafts tab and Finals tab (Danny, Dec 14, 2026: "if it's in the drafts tab, don't you think that that's the place
+// I'm working on drafts? And there should be the undo button there"). stage from D.mine.
+function doneRow(date, what) {
+  const m = (D.mine || []).find(x => x.date === date) || {};
+  const done = what === "draft" ? (m.stage === "rough" || m.stage === "final") : m.stage === "final";
+  if (!done) return doneBtn({date}, what);
+  return '<span class="small" style="color:var(--ok,#2e7d4f)">✓ ' + (what === "draft" ? "Draft done" : "Final done") + '</span> · <button class="lnk" onclick="confirmUndo(\'' + date + '\', \'' + what + '\')">Undo</button>';
+}
+function confirmUndo(date, what) {
+  const s = (D.mine || []).find(x => x.date === date) || {};
+  const rec = (D.undo || {})[date] === what;
+  const body = rec ? "This puts it back how it was before you marked it done." :
+    what === "draft" ? "This takes the draft link off this Sunday, so it counts as not started." : "This marks it back to a draft.";
+  sheet(what === "draft" ? "Undo draft done?" : "Undo final done?", esc(s.title || "") + " · " + short(date),
+    '<div class="small">' + body + '</div><div class="row" style="margin-top:14px;gap:8px"><span class="grow"></span><button class="lnk" onclick="this.closest(\'.sheet-bg\').remove()">Cancel</button>' +
+    '<button class="btn" onclick="undoDone(\'' + date + '\', \'' + what + '\')">Undo</button></div>');
+}
+function afterDone() { DR = null; FN = null; document.querySelectorAll(".sheet-bg").forEach(x => x.remove()); render(); }
 async function markDone(date, what, link) {
   if (!(link || "").trim()) { alert("Paste the Google Doc link first."); return; }
-  try { D = await api("/api/mark_done", {date, what, link}); document.querySelectorAll(".sheet-bg").forEach(x => x.remove()); render(); }
+  try { D = await api("/api/mark_done", {date, what, link}); afterDone(); }
   catch (e) { alert("Couldn't save: " + e.message); }
 }
-async function undoDone(date) {
-  try { D = await api("/api/undo_done", {date}); render(); } catch (e) { alert("Couldn't undo: " + e.message); }
+async function undoDone(date, what) {
+  try { D = await api("/api/undo_done", {date, what}); afterDone(); } catch (e) { alert("Couldn't undo: " + e.message); }
 }
 
 function connectCard() {
@@ -440,9 +458,6 @@ function myCard(s, sv) {
     h += '<div class="dates four">' + rough + review + fn + ti + '</div>';
     if (m.review_question) h += '<div class="small q-text">' + esc(m.review_question) + '</div>' + reviewBtns(s.date, m.review_ask);
     else if (m.review_answer) h += '<div class="small mute">' + (m.review_answer === "none" ? "No sermon review" : "Review " + fmt(m.review_answer)) + ' · <button class="lnk" onclick="answerReview(\'' + s.date + '\', \'\')">Change</button></div>';
-    const u = (D.undo || {})[s.date];
-    if (u && D.master === "app") h += '<div class="small mute" style="margin-top:8px">' + (u === "draft" ? "Draft done" : "Final done") + ' · <button class="lnk" onclick="undoDone(\'' + s.date + '\')">Undo</button></div>';
-    if (D.master === "app" && !finalDone) h += '<div>' + doneBtn(s, draftDone ? "final" : "draft") + '</div>';
     if (drf && !drf.ok) h += addButtons(drf);
     if (fin && !fin.ok) h += addButtons(fin);
     else if (m.final_buffer) h += '<div class="small bad-text">The final uses a short block. Extend it to 6 hours.</div>';
@@ -1088,6 +1103,8 @@ function pDrafts() {
     if (DR.series_list.length > 1) h += '<div class="row" style="gap:6px;flex-wrap:wrap;margin:0 0 12px">' + DR.series_list.map((x, k) => '<button class="chip' + (x.name === ser.name ? ' go' : '') + '" onclick="drPick(DR.series_list[' + k + '].name)">' + esc(x.name) + '</button>').join("") + '</div>';
     h += '<div class="row" style="margin:4px 4px 10px"><div class="series grow" style="margin:0">' + esc(ser.name) + '</div><span class="small mute">' + ser.sermons.map(s => short(s.date)).join(" · ") + '</span></div>';
     if (!DR.claude) h += '<div class="card small mute">Needs the Claude API key on the Mac mini.</div>';
+    if (D.master === "app") h += '<div class="card"><b>Drafts</b>' + ser.sermons.map(s =>
+      '<div class="row" style="align-items:center;gap:8px;margin-top:8px"><span class="grow small">' + short(s.date) + ' · ' + esc(s.title) + '</span><span>' + doneRow(s.date, "draft") + '</span></div>').join("") + '</div>';
     h += '<div class="card"><b>Ask a question</b><div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">' + ser.sermons.map(s => {
       const n = (drX(s.date).qa || []).length;
       return '<a class="chip" href="#drafts/ask/' + s.date + '">' + short(s.date) + ' · ' + esc(s.title) + (n ? ' <span class="mute">(' + n + ')</span>' : '') + '</a>'; }).join("") + '</div></div>';
@@ -1246,7 +1263,7 @@ function pFinals() {
   const date = location.hash.split("/")[1], s = date && FN.sermons.find(z => z.date === date);
   if (s) {
     let h = '<div class="noprint" style="margin:0 4px 10px"><a class="lnk" href="#finals">All sermons</a></div>';
-    h += '<div class="card">' + fnHead(s) + '</div>';
+    h += '<div class="card">' + fnHead(s) + (D.master === "app" ? '<div style="margin-top:10px">' + doneRow(s.date, "draft") + '</div><div style="margin-top:6px">' + doneRow(s.date, "final") + '</div>' : '') + '</div>';
     if (!FN.claude) h += '<div class="card small mute">Needs the Claude API key on the Mac mini.</div>';
     return h + fnComments(s) + fnReview(s) + fnSynth(s) + fnAsk(s) + fnEditor(s);
   }

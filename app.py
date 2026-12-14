@@ -229,12 +229,17 @@ def api_undo_done(body: Dict = Body(...)) -> JSONResponse:
     bad = _app_only()
     if bad:
         return bad
-    date = str(body.get("date", ""))
+    date, what = str(body.get("date", "")), str(body.get("what", ""))
     prev = data.undo_info().get(date)
-    if not prev:
+    if prev and (not what or prev.get("what") == what):
+        upcoming.edit(date, {"link": prev["link"], "draft": prev["draft"]})
+        data.save_undo(date, None)
+    elif what == "draft":  # no record (marked before Undo existed, or linked in Edit): back to not started
+        upcoming.edit(date, {"link": "", "draft": False})
+    elif what == "final":
+        upcoming.edit(date, {"draft": True})
+    else:
         return JSONResponse({"error": "Nothing to undo."}, status_code=400)
-    upcoming.edit(date, {"link": prev["link"], "draft": prev["draft"]})
-    data.save_undo(date, None)
     data.refresh()
     try:
         data.sync_calendar()
