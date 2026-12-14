@@ -162,6 +162,20 @@ def api_add_block(body: Dict = Body(...)) -> JSONResponse:
     return api_data()
 
 
+@app.post("/api/drafts_unfinished")
+def api_drafts_unfinished(body: Dict = Body(...)) -> JSONResponse:
+    """Danny, Dec 14, 2026: drafts not finished, find more time. {key: "rough:<series>", days: 0.5|1|2; 0 = undo}"""
+    try:
+        data.mark_unfinished(str(body.get("key", "")), float(body.get("days", 0)))
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+    try:
+        data.sync_calendar()
+    except Exception:
+        pass
+    return api_data()
+
+
 @app.post("/api/review_post")
 def api_review_post(body: Dict = Body(...)) -> JSONResponse:
     try:

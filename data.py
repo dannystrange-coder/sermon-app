@@ -204,11 +204,14 @@ def sync_calendar() -> int:
         if not b.get("id"):
             continue
         cur = b.get("title") or ""
-        if cur != "Sermon Prep" and cur != (b.get("app_title") or ""):
-            continue  # Danny's own title
         want = block_title(b, by_id)
         if want == cur:
+            if b.get("app_title") != want:  # same as the app's plan: the app keeps this block from now on
+                google_api.update_event(PREP_CAL, b["id"], {"extendedProperties": {"private": {"sermonAppTitle": want}}})
+                changed += 1
             continue
+        if cur != "Sermon Prep" and cur != (b.get("app_title") or ""):
+            continue  # Danny's own title
         google_api.update_event(PREP_CAL, b["id"], {"summary": want,
                                                     "extendedProperties": {"private": {"sermonAppTitle": want}}})
         changed += 1
@@ -245,6 +248,35 @@ def guest_reminders(doc: Dict, review_days, posts: Optional[List[Dict]], today: 
                     "posted": posted, "slack": posts is not None, "review": rv["date"],
                     "comment_by": due.isoformat(), "days": (due - today).days})
     return out
+
+
+# ---- drafts not finished (Danny, Dec 14, 2026) ----
+# "I didn't finish the drafts, so you're going to need to find new times for me to finish these drafts."
+# Danny taps Drafts not finished on a batch whose draft days are past and says how much more time he needs;
+# the planner then finds that many more days before the drafts are due (plan.schedule, catchup). Kept in
+# data/unfinished.json {"rough:<series>": {"at": iso, "days": n}} until the drafts are linked.
+UNFINISHED = os.path.join(DATA, "unfinished.json")
+
+
+def unfinished_drafts() -> Dict:
+    try:
+        with open(UNFINISHED) as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def mark_unfinished(key: str, days: float) -> None:
+    if not key.startswith("rough:"):
+        raise ValueError("not a draft batch")
+    x = unfinished_drafts()
+    if days > 0:
+        x[key] = {"at": now().isoformat(timespec="minutes"), "days": float(days)}
+    else:
+        x.pop(key, None)
+    os.makedirs(DATA, exist_ok=True)
+    with open(UNFINISHED, "w") as f:
+        json.dump(x, f, indent=1)
 
 
 # ---- upload my draft to the sermon review team (Danny, Dec 3, 2026) ----
@@ -316,7 +348,7 @@ def build() -> Dict:
     review_days = set(c["reviews"]) if c.get("reviews") is not None else None
     dl = plan.deadlines(doc, n.date(), review_days)
     tl = plan.tasks(dl, n)
-    sched = plan.plan_schedule(tl, c.get("blocks", []), n)
+    sched = plan.plan_schedule(tl, c.get("blocks", []), n, unfinished_drafts())
     nx = plan.next_series(doc, n)
     if nx:
         plan.cover_next(sched, nx, n)

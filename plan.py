@@ -203,15 +203,25 @@ def _past_rough(b: Dict, task_list: List[Dict]) -> Optional[Dict]:
     return None
 
 
+def _flag_at(catchup: Dict[str, Dict], key: str) -> Optional[dt.datetime]:
+    f = catchup.get(key)
+    return dt.datetime.fromisoformat(f["at"]) if f else None
+
+
 def schedule(task_list: List[Dict], blocks: List[Dict], now: dt.datetime,
-             reserved: Optional[Dict[str, str]] = None, buffers_for: Optional[Set[str]] = None) -> Dict:
+             reserved: Optional[Dict[str, str]] = None, buffers_for: Optional[Set[str]] = None,
+             catchup: Optional[Dict[str, Dict]] = None, first: bool = True) -> Dict:
     """Earliest-deadline-first: each prep block goes to one task. Full blocks (6 h) only, except tasks in
     buffers_for may also use shorter buffer blocks. Blocks in `reserved` go to the rough-draft batch they're
-    held for; a batch with reserved blocks takes no other full blocks."""
+    held for; a batch with reserved blocks takes no other full blocks. `catchup` = draft batches Danny marked
+    "Drafts not finished" ({key: {"at", "days"}}, Danny, Dec 14, 2026): each needs that many more 6-hour days,
+    its draft days before he marked it don't count, it may use short blocks without asking to extend them,
+    and it goes first when `first`."""
     reserved = reserved or {}
     buffers_for = buffers_for or set()
+    catchup = {k: v for k, v in (catchup or {}).items() if any(t["key"] == k for t in task_list)}
     held = set(reserved.values())
-    rem = {t["key"]: t["hours"] for t in task_list}
+    rem = {t["key"]: (catchup[t["key"]]["days"] * DAY_HOURS if t["key"] in catchup else t["hours"]) for t in task_list}
     done_at: Dict[str, dt.datetime] = {}
     used: Dict[str, List[Dict]] = {t["key"]: [] for t in task_list}
     assigned = []
@@ -225,7 +235,9 @@ def schedule(task_list: List[Dict], blocks: List[Dict], now: dt.datetime,
             # A draft day already spent (Danny, Dec 8, 2026): a past block the calendar showed as drafting for a
             # batch still counts toward it until the drafts are linked, so the app doesn't go looking for more time.
             t = _past_rough(b, task_list)
-            if t and rem[t["key"]] > 0.01 and hrs >= FULL_BLOCK:
+            if t and t["key"] in catchup and bs < _flag_at(catchup, t["key"]):
+                pass  # spent before Danny said the drafts weren't finished
+            elif t and rem[t["key"]] > 0.01 and hrs >= FULL_BLOCK:
                 rem[t["key"]] -= hrs
                 used[t["key"]].append(dict(b, hours=round(hrs, 1), buffer=False, past=True))
                 if rem[t["key"]] <= 0.01:
@@ -239,7 +251,7 @@ def schedule(task_list: List[Dict], blocks: List[Dict], now: dt.datetime,
                 continue
             if t["kind"] == "rough" and be > t["due"]:
                 continue  # drafts never take a block after they're due (Dec 8, 2026: they took the Dec 20 final's Monday)
-            if buffer and t["key"] not in buffers_for:
+            if buffer and t["key"] not in buffers_for and t["key"] not in catchup:
                 continue
             if not buffer and mine and rem.get(mine, 0) > 0.01 and t["key"] != mine:
                 continue
@@ -254,42 +266,54 @@ def schedule(task_list: List[Dict], blocks: List[Dict], now: dt.datetime,
             ok.append(t)
         entry = dict(b, hours=round(hrs, 1), buffer=buffer, task=None, label=None)
         if ok:
-            t = min(ok, key=lambda x: (x["due"], 0 if x["kind"] == "rough" else 1))
+            t = min(ok, key=lambda x: (0 if first and x["key"] in catchup else 1, x["due"],
+                                       0 if x["kind"] == "rough" else 1))
             rem[t["key"]] -= hrs if t["kind"] == "rough" else t["hours"]
             if rem[t["key"]] <= 0.01:
                 done_at[t["key"]] = be
             used[t["key"]].append(entry)
             entry.update(task=t["key"], label=t["label"], kind=t["kind"], series=t["series"], late=be > t["due"],
-                         short_block=buffer, sermon_ids=t["sermons"])
+                         short_block=buffer and t["key"] not in catchup, sermon_ids=t["sermons"])
         assigned.append(entry)
     status = []
     for t in task_list:
         fin = done_at.get(t["key"])
         status.append({"key": t["key"], "label": t["label"], "kind": t["kind"], "series": t["series"],
                        "sermons": t["sermons"], "due": t["due"].isoformat(), "start": t["start"].isoformat(timespec="minutes"),
-                       "hours": t["hours"], "short_hours": round(max(0.0, rem[t["key"]]), 1),
+                       "hours": rem_start(t, catchup), "short_hours": round(max(0.0, rem[t["key"]]), 1),
                        "finished": fin.isoformat() if fin else None, "ok": fin is not None and fin <= t["due"],
                        "uses_buffer": any(x["buffer"] for x in used[t["key"]]),
                        "blocks": [x["start"] for x in used[t["key"]] if not x.get("past")],
                        "past_blocks": [x["start"] for x in used[t["key"]] if x.get("past")],
-                       "series_start": t.get("series_start")})
+                       "series_start": t.get("series_start"), "unfinished": catchup.get(t["key"])})
     status.sort(key=lambda x: x["due"])
     return {"blocks": assigned, "status": status}
+
+
+def rem_start(t: Dict, catchup: Dict[str, Dict]) -> float:
+    return catchup[t["key"]]["days"] * DAY_HOURS if t["key"] in catchup else t["hours"]
 
 
 def _score(res: Dict) -> tuple:
     return (round(sum(s["short_hours"] for s in res["status"]), 1), sum(1 for s in res["status"] if not s["ok"]))
 
 
-def plan_schedule(task_list: List[Dict], blocks: List[Dict], now: dt.datetime) -> Dict:
+def plan_schedule(task_list: List[Dict], blocks: List[Dict], now: dt.datetime,
+                  unfinished: Optional[Dict[str, Dict]] = None) -> Dict:
     """1. For each rough-draft batch (earliest due first) try the 7-day windows before it's due, latest first,
     and hold the full blocks of the first window that covers it without making another deadline worse.
     2. Anything still not covered may use buffer blocks; those show in red."""
     full = [b for b in sorted(blocks, key=lambda x: x["start"])
             if dt.datetime.fromisoformat(b["end"]) >= now and _hours(b) >= FULL_BLOCK]
     reserved: Dict[str, str] = {}
-    best = schedule(task_list, blocks, now, reserved)
-    for t in sorted([t for t in task_list if t["kind"] == "rough"], key=lambda x: x["due"]):
+    cu = unfinished or {}
+    first = True
+    best = schedule(task_list, blocks, now, reserved, catchup=cu)
+    if cu:  # catch-up drafts go first unless that makes another deadline worse
+        alt = schedule(task_list, blocks, now, reserved, catchup=cu, first=False)
+        if _score(alt) < _score(best):
+            best, first = alt, False
+    for t in sorted([t for t in task_list if t["kind"] == "rough" and t["key"] not in cu], key=lambda x: x["due"]):
         need = t["hours"] * 0.9
         cand = [b for b in full if b["start"] not in reserved and dt.datetime.fromisoformat(b["end"]) <= t["due"]]
         if not cand:
@@ -307,14 +331,14 @@ def plan_schedule(task_list: List[Dict], blocks: List[Dict], now: dt.datetime) -
                 got += _hours(b)
             if got >= need:
                 trial = dict(reserved, **{b["start"]: t["key"] for b in pick})
-                res = schedule(task_list, blocks, now, trial)
+                res = schedule(task_list, blocks, now, trial, catchup=cu, first=first)
                 if _score(res) <= _score(best):
                     reserved, best = trial, res
                     break
             day -= dt.timedelta(days=1)
     short = {s["key"] for s in best["status"] if not s["ok"]}
     if short:
-        res = schedule(task_list, blocks, now, reserved, buffers_for=short)
+        res = schedule(task_list, blocks, now, reserved, buffers_for=short, catchup=cu, first=first)
         if _score(res) <= _score(best):
             best = res
     return best
@@ -404,7 +428,9 @@ def alerts(dl: List[Dict], sched: Dict, now: dt.datetime) -> List[Dict]:
             out.append({"level": "warn", "text": "No prep blocks yet for the next series (starts %s). Block a prep week by %s %s." % (
                 _md(st), due.strftime("%a"), _md(due)), "link": "#sermons"})
             continue
-        if s["key"] == "rough:" + s["series"]:
+        if s.get("unfinished"):
+            what = "the rest of the %s drafts" % (s["series"] if s["key"] == "rough:" + s["series"] else s["label"][len("Draft: "):])
+        elif s["key"] == "rough:" + s["series"]:
             what = "%s drafts (%d sermon%s, starts %s)" % (s["series"], n, "" if n == 1 else "s",
                                                            _md(d(first["series_start"])) if first else "")
         else:
@@ -429,8 +455,9 @@ def alerts(dl: List[Dict], sched: Dict, now: dt.datetime) -> List[Dict]:
         if s["kind"] == "rough" and s["series"] != NEXT_SERIES and s["ok"] and s["finished"] \
                 and dt.datetime.fromisoformat(s["finished"]) <= now:
             what = s["series"] if s["key"] == "rough:" + s["series"] else s["label"][len("Draft: "):]
+            # Danny, Dec 14, 2026: "I need a way to say, oh no, I didn't finish the drafts"
             out.append({"level": "warn", "text": "Draft days for %s are done. Add each draft's link on Sermons (Edit, tick Draft)." % what,
-                        "link": "#sermons"})
+                        "link": "#sermons", "unfinished": s["key"], "what": what})
     for s in dl:
         if s.get("review_question"):
             out.append({"level": "question", "text": s["review_question"], "link": "#sermons"})
