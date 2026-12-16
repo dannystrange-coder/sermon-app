@@ -393,7 +393,10 @@ function pToday() {
     h += '<div class="card"><div class="when">Comments by ' + fmt(g.comment_by) + '</div><div class="big">' + (g.who ? 'Comment on ' + esc(g.who) + '’s sermon' : 'Comment on sermon') + '</div>';
     h += '<div class="small mute">' + esc(g.title) + ' · ' + short(g.date) + ' · review ' + fmt(g.review) + '</div>';
     if (g.link) h += '<div class="links"><a href="' + esc(g.link) + '" target="_blank">Open doc</a></div>';
-    else h += '<div class="small mute" style="margin-top:4px">' + (g.slack ? 'Not posted in #sermon-review yet.' : 'Not posted yet.') + '</div>';
+    else {
+      h += '<div class="small mute" style="margin-top:4px">' + (g.slack ? 'Not posted in #sermon-review yet. If it is, paste the link here.' : 'The app can’t read #sermon-review yet. If it’s posted, paste the link here.') + '</div>';
+      h += '<div style="display:flex;gap:6px;margin-top:6px"><input id="gl_' + g.date + '" type="url" placeholder="Google Doc link" style="flex:1;min-width:0"><button class="btn" onclick="guestLink(\'' + g.date + '\')">Save</button></div>';
+    }
     h += '</div>';
   });
   const upcoming = w.blocks.filter(b => days(b.start) >= 0);
@@ -407,6 +410,11 @@ function pToday() {
   return h;
 }
 
+async function guestLink(date) {
+  const v = ((document.getElementById("gl_" + date) || {}).value || "").trim();
+  if (!v) return;
+  try { D = await api("/api/guest_link", {date, link: v}); render(); } catch (e) { alert("Couldn't save: " + e.message); }
+}
 // Upload my draft to #sermon-review (Danny, Dec 3, 2026): Slack can't take a pre-filled message from a link,
 // so the button copies the message and opens the channel; he pastes and sends.
 function copyText(t) {

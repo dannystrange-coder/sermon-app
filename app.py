@@ -223,6 +223,25 @@ def api_mark_done(body: Dict = Body(...)) -> JSONResponse:
     return api_data()
 
 
+@app.post("/api/guest_link")
+def api_guest_link(body: Dict = Body(...)) -> JSONResponse:
+    """Danny, Dec 16, 2026: Ryan posted his doc in #sermon-review but the app said "Not posted yet" (no SLACK_TOKEN,
+    so the app can't read Slack). {date, link}: the guest's doc link goes on that Sunday (Draft ticked: it's for
+    review, not the final). Empty link clears it."""
+    bad = _app_only()
+    if bad:
+        return bad
+    date, link = str(body.get("date", "")), str(body.get("link") or "").strip()
+    if link and not link.startswith("http"):
+        return JSONResponse({"error": "Paste the Google Doc link (starts with https://)."}, status_code=400)
+    try:
+        upcoming.edit(date, {"link": link, "draft": bool(link)})
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+    data.refresh()
+    return api_data()
+
+
 @app.post("/api/undo_done")
 def api_undo_done(body: Dict = Body(...)) -> JSONResponse:
     """Put a Sunday's link and Draft mark back to how they were before Draft done / Final done."""
