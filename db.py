@@ -203,14 +203,15 @@ def _build(path: str, lines: Optional[List[str]], today: Optional[dt.date]) -> D
             low = s["title"].lower()
             return low.startswith("easter") or "palm sunday" in low or \
                 any(t.strip().lower() in ("easter", "palm sunday") for t in s["tags"])
-        in_series = [s for s in rows if not holiday(s)]
+        # the app's "Standalone" groups are standalones, not a series named "Standalone" (Danny, Dec 17, 2026)
+        in_series = [] if grp["name"] == "Standalone" else [s for s in rows if not holiday(s)]
         ser = add_series(grp["name"], [s["date"] for s in in_series], "", 0) if in_series else None
         for s in rows:
             title = re.sub(r"^standalone:\s*", "", s["title"], flags=re.I)
             sid = con.execute(
                 "INSERT INTO sermons(date,title,passage,series_id,link,description,draft,checked,source)"
                 " VALUES (?,?,?,?,?,?,?,0,'doc')",
-                (s["date"], title, s["passage"], None if holiday(s) or title.lower().startswith("standalone") or
+                (s["date"], title, s["passage"], None if ser is None or holiday(s) or title.lower().startswith("standalone") or
                  s["title"].lower().startswith("standalone") else ser, s.get("link") or "", s.get("description", ""),
                  int(s.get("draft", False)))).lastrowid
             ids = [] if preaching.unassigned(s["preacher"]) else _speaker_ids(s["preacher"], s["date"])

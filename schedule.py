@@ -102,6 +102,18 @@ def build(lines: Optional[List[str]] = None, today: Optional[dt.date] = None) ->
             g = by_series[d["series_id"]] = {"kind": "series", "name": d["series"], "sermons": []}
             groups.append(g)
         g["sermons"].append(d)
+    # Upcoming in date order like the Sermons tab (Danny, Dec 17, 2026: the team didn't see the Jan 24 CNL because
+    # it was listed after all of A Praying Life): a standalone that falls inside an upcoming series' dates sits in
+    # that series' card at its date.
+    for g in [x for x in groups if x["kind"] == "standalone"]:
+        d = g["sermons"][0]
+        if d["date"] < today_s:
+            continue
+        host = next((x for x in groups if x["kind"] == "series" and
+                     min(y["date"] for y in x["sermons"]) < d["date"] < max(y["date"] for y in x["sermons"])), None)
+        if host:
+            host["sermons"] = sorted(host["sermons"] + [d], key=lambda y: y["date"])
+            groups.remove(g)
     upcoming, archive = [], []
     for g in groups:
         last = max(x["date"] for x in g["sermons"])
